@@ -10,8 +10,20 @@
 <link rel="stylesheet" href="styles/battle.css?v=31">
 <link rel="stylesheet" href="styles/cinema.css?v=31">
 <link rel="stylesheet" href="styles/clarity.css?v=31">
-<link rel="stylesheet" href="styles/stage.css?v=31">
-<link rel="stylesheet" href="styles/round.css?v=31">
+<link rel="stylesheet" href="styles/stage.css?v=32">
+<link rel="stylesheet" href="styles/round.css?v=32">
+<script type="importmap">
+{
+  "imports": {
+    "./src/data.js": "./src/data.js?v=32",
+    "./src/engine.js": "./src/engine.js?v=32",
+    "./src/expedition.js": "./src/expedition.js?v=32",
+    "./src/drag.js": "./src/drag.js?v=32",
+    "./src/announcer.js": "./src/announcer.js?v=32",
+    "./src/forecast.js": "./src/forecast.js?v=32"
+  }
+}
+</script>
 </head>
 <body>
 <section id="titleScreen" class="title-screen" aria-label="纸上风云 开始界面">
@@ -149,6 +161,6 @@
 <div class="visually-hidden" role="status" id="reader"></div>
 <div id="hint" role="tooltip" hidden></div>
 <dialog id="modal"></dialog>
-<script type="module" src="src/main.js?v=31"></script>
+<script type="module" src="src/main.js?v=32"></script>
 </body>
 </html>
