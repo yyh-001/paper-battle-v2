@@ -30,7 +30,17 @@ export class Expedition {
     try {
       const raw = JSON.parse(localStorage.getItem(EXP_STORAGE_KEY))
       if (!raw || raw.version !== 4) return null
-      return Object.assign(Object.create(this.prototype), raw)
+      const exp = Object.assign(Object.create(this.prototype), raw)
+      // 兼容升级：旧的 v4 远征存档若牌库还没有本英雄专属卡，自动补发 1 张起手专属核心卡
+      const ownHero = heroCardsFor(exp.heroId)
+      if (ownHero.length && !exp.deck.some(d => Demo.cards[d.name]?.hero === exp.heroId)) {
+        const idx = exp.deck.findIndex(d => d.name === '菜刀')
+        const core = ownHero[0].name
+        if (idx >= 0) exp.deck[idx] = { ...exp.deck[idx], name: core }
+        else exp.deck.unshift({ id: exp.nextCardId++, name: core, upgrade: null })
+        exp.save()
+      }
+      return exp
     } catch { return null }
   }
 

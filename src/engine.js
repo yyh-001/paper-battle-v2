@@ -1,5 +1,5 @@
 /* 纸上风云 · 战斗引擎。预览、拖动、连打、电脑出牌都使用同一份伤害计算。 */
-import { Records, Demo, Realms, BossConfigs } from './data.js'
+import { Records, Demo, Realms, BossConfigs, heroCardsFor } from './data.js'
 
 // Combat points are integers. Ratios are rounded once after applying modifiers.
 export const round1 = Math.round
@@ -163,7 +163,20 @@ export class DuelV2 {
 
     // 发起手牌
     for (const p of this.players) {
-      p.hand = this.drawFor(p, Demo.start)
+      if (mode === 'expedition' && p.side === 0) {
+        // 远征起手保底抽到 1 张本英雄专属构筑卡（固有），让玩家开局第一回合就能体验职业特色
+        const heroIdx = this.playerPile.findIndex(x => Demo.cards[x.name]?.hero === p.id)
+        const innate = heroIdx >= 0 ? this.playerPile.splice(heroIdx, 1) : []
+        p.hand = [...innate, ...this.drawFor(p, Demo.start - innate.length)]
+      } else {
+        p.hand = this.drawFor(p, Demo.start)
+        // 自由对战 / 联机：每位英雄起手替换 1 张为本英雄专属核心卡（不混入公共牌堆）
+        const heroCore = mode !== 'expedition' ? heroCardsFor(p.id)[0] : null
+        if (heroCore && p.hand.length) {
+          this.pile.unshift(p.hand.pop())
+          p.hand.unshift({ uid: this.uid++, name: heroCore.name })
+        }
+      }
     }
 
     // 遗物开局效果

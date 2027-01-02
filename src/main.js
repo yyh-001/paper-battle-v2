@@ -6,7 +6,7 @@ import { projectMove, projectedText, previewBar } from './forecast.js'
 import { orderLine, nextName, noteAction, turnSummary, reportRows, markDrawn } from './round.js'
 import { assemble } from './resonance.js'
 import { postMove } from './dispatch.js'
-import { Records, Demo, Realms, Relics, RedPenUpgrades } from './data.js'
+import { Records, Demo, Realms, Relics, RedPenUpgrades, heroCardsFor } from './data.js'
 import { practice, practiceStep, squadHint, lessons, statuses, inkHelp, cardHint, trapHelp } from './guide.js'
 import { startLandscape, playReaction, stopReaction } from './scenes.js'
 import { DuelV2, roleOf, cardDef, isAttack, round1, fmtNum, isMech, comboRules } from './engine.js'
@@ -290,6 +290,10 @@ function openDraftPanel() {
     const r = Records.characters[id - 1]
     const home = realmOf(r.home)
     const hpVal = isExp ? r.hp + 40 : r.hp
+    const hCards = heroCardsFor(id)
+    const heroCardTip = hCards.length
+      ? `<div style="margin:6px 0 8px;padding:6px 8px;border-radius:8px;background:rgba(163,40,29,.1);border:1px solid rgba(163,40,29,.28);text-align:left;font-size:11.5px;line-height:1.45;color:#5a2117"><b>✦ 专属构筑卡：</b>${hCards.map(c => `「${c.name}」${c.desc}`).join('<br>')}</div>`
+      : ''
     return `<button class="draft-card" data-act="draftPick:${id}">
       <div class="draft-art"><img src="${imageFor(artLabel(id, 0))}" alt="${r.name}"></div>
       <h3>${r.name}</h3>
@@ -299,12 +303,13 @@ function openDraftPanel() {
         <span class="draft-tag realm">${home.name}</span>
       </div>
       <p>${r.skill}</p>
+      ${heroCardTip}
       <span class="draft-cta">选择出战</span>
     </button>`
   }).join('')
 
   const headerNote = isExp
-    ? `<div class="draft-realm-banner"><img src="${sceneImage('forest')}" alt=""><div><b>🗺️ 纸上远征 · 随机三选一</b><small>挑选 1 位英雄出征，附带 10 张专属初始牌组 + 1 件随机遗物，连闯 5 关挑战终极首领！</small></div></div>`
+    ? `<div class="draft-realm-banner"><img src="${sceneImage('forest')}" alt=""><div><b>🗺️ 纸上远征 · 随机三选一</b><small>挑选 1 位英雄出征，自带专属构筑卡 + 开局遗物三选一，连闯 7 关挑战终极首领！</small></div></div>`
     : `<div class="draft-realm-banner"><img src="${sceneImage(rInfo.key)}" alt=""><div><b>随机战场 · ${rInfo.name} · ${rInfo.law}</b><small>${rInfo.lawDesc}</small></div></div>`
 
   const footerBtns = `
@@ -847,14 +852,18 @@ function openExpeditionPanel() {
       return
     }
     const playable = Records.characters.filter(c => c.power)
-    const banner = `<div class="row between" style="margin-bottom:8px"><p style="margin:0">全部 13 位英雄自由挑选（附带 10 张专属初始牌组 + 1 件随机遗物）：</p>${action('expToggleAll', '🎲 切回随机三选一', '', 'pill on')}</div>`
-    const cards = playable.map(r => `
+    const banner = `<div class="row between" style="margin-bottom:8px"><p style="margin:0">全部 13 位英雄自由挑选（自带 2 张职业专属构筑卡 + 开局遗物三选一）：</p>${action('expToggleAll', '🎲 切回随机三选一', '', 'pill on')}</div>`
+    const cards = playable.map(r => {
+      const hNames = heroCardsFor(r.id).map(c => c.name).join(' / ')
+      return `
       <button class="hero-pick" data-act="expStart:${r.id}">
         <img src="${imageFor(artLabel(r.id, 0))}" alt="${r.name}">
         <b>${r.name}</b>
         <span class="arch">${r.archetype} · ${r.hp + 40}血</span>
         <small>${r.skill}</small>
-      </button>`).join('')
+        <small style="color:#a3281d;font-weight:700;margin-top:3px">✦ 专属：${hNames}</small>
+      </button>`
+    }).join('')
     panel('🗺️ 纸上远征 · 自选出征英雄', banner + `<div class="hero-grid">${cards}</div>`, true)
     return
   }
