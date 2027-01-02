@@ -1771,6 +1771,17 @@ function act(key) {
       netState = { active: false, role: null, mySeat: 0, roomCode: '', inviteUrl: '', status: '已断开联机' }
       syncNav(); openPvpPanel()
       break
+    case 'openTitle':
+      closePanel()
+      showTitleScreen()
+      break
+    case 'titleGo':
+      hideTitleScreen()
+      if (b === 'expedition') openExpeditionPanel()
+      else if (b === 'squad') act('lesson:squad')
+      else if (b === 'continue') { /* 直接留在当前战场 */ }
+      else if (b) act(b)
+      break
     case 'expStart':
       expedition = new Expedition(+b)
       openExpeditionPanel(); break
@@ -1894,7 +1905,8 @@ function act(key) {
 }
 
 function canUseHand() {
-  return !modal.open && isMyTurn() && game.phase === 'play' && !flash && !game.volley
+  const titleEl = $('titleScreen')
+  return (!titleEl || titleEl.hidden) && !modal.open && isMyTurn() && game.phase === 'play' && !flash && !game.volley
 }
 
 function burn(uid) {
@@ -2008,12 +2020,58 @@ document.addEventListener('pointerout', e => { if (!e.relatedTarget) hintAt(null
 document.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) hintAt(e.target.closest('[data-tip]')) })
 for (const type of ['pointerdown', 'focusout', 'scroll']) document.addEventListener(type, () => hintAt(null), true)
 
+function renderTitleScreen() {
+  const screen = $('titleScreen')
+  if (!screen) return
+  const pvpBtn = $('titlePvpBtn')
+  if (pvpBtn) pvpBtn.hidden = !!globalThis.paperAssets
+  const resume = $('titleResume')
+  if (resume) {
+    if (expedition && !['victory', 'defeat'].includes(expedition.status)) {
+      const r = Records.characters[expedition.heroId - 1]
+      const stageNum = Math.min(expedition.stage + 1, expedition.nodes.length)
+      resume.innerHTML = `<button class="title-resume-btn" data-act="titleGo:expedition">🔥 继续纸上远征 · ${r?.name || '英雄'}（第 ${stageNum}/${expedition.nodes.length} 关 · ${expedition.hp}/${expedition.maxHp}血）→</button>`
+      resume.hidden = false
+    } else {
+      resume.hidden = true
+      resume.innerHTML = ''
+    }
+  }
+}
+
+function showTitleScreen() {
+  const screen = $('titleScreen')
+  if (!screen) return
+  renderTitleScreen()
+  screen.classList.remove('leaving')
+  screen.hidden = false
+}
+
+function hideTitleScreen(instant = false) {
+  const screen = $('titleScreen')
+  if (!screen || screen.hidden) return
+  if (instant || !motionOn()) {
+    screen.hidden = true
+    screen.classList.remove('leaving')
+    return
+  }
+  screen.classList.add('leaving')
+  setTimeout(() => {
+    if (screen.classList.contains('leaving')) {
+      screen.hidden = true
+      screen.classList.remove('leaving')
+    }
+  }, 320)
+}
+
 syncNav()
 advance(null, true)
+renderTitleScreen()
 
-// 如果链接自带 ?room=PBxxxx，自动弹出联机加入并尝试直连；否则展示模式选择欢迎页
+// 如果链接自带 ?room=PBxxxx，跳过开始界面直接进入联机加入
 const inviteRoom = (new URLSearchParams(window.location.search).get('room') || '').trim().toUpperCase()
 if (/^PB\d{4}$/.test(inviteRoom)) {
+  hideTitleScreen(true)
   openPvpPanel(inviteRoom)
   act('pvpJoin:' + inviteRoom)
 }

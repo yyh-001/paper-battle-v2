@@ -14,13 +14,79 @@
 <link rel="stylesheet" href="styles/round.css">
 </head>
 <body>
+<section id="titleScreen" class="title-screen" aria-label="纸上风云 开始界面">
+  <div class="title-bg" aria-hidden="true"></div>
+  <div class="title-heroes" aria-hidden="true">
+    <img class="title-hero left" src="assets/roster/13-0.webp" alt="">
+    <img class="title-hero right" src="assets/roster/23-0.webp" alt="">
+  </div>
+  <div class="title-inner">
+    <div class="title-crest">
+      <div class="title-brand">
+        <img src="assets/ui/brand.webp" alt="纸上风云">
+        <span class="title-seal">贰零<br>壹贰</span>
+      </div>
+      <p class="title-sub">万象交锋 · 2012 手稿电子觉醒</p>
+      <div class="title-tags">
+        <span>✒️ 红笔跨系改卡</span>
+        <span>⚔️ 2v2 队友助攻</span>
+        <span>🛡️ 护盾护械博弈</span>
+        <span>🌐 10 大空间法则</span>
+      </div>
+    </div>
+    <div id="titleResume" class="title-resume" hidden></div>
+    <div class="title-modes">
+      <button class="title-card featured" data-act="titleGo:expedition">
+        <div class="title-card-bg" style="background-image:url('assets/scenes/forest.webp')"></div>
+        <div class="title-card-body">
+          <span class="title-badge">主推构筑</span>
+          <strong>🗺️ 单人远征</strong>
+          <small>七关构筑 · 开局遗物三选一 · 红笔改卡与分岔路线</small>
+        </div>
+      </button>
+      <button class="title-card" data-act="titleGo:setup">
+        <div class="title-card-bg" style="background-image:url('assets/scenes/peak.webp')"></div>
+        <div class="title-card-body">
+          <strong>⚔️ 自由对战</strong>
+          <small>自选英雄 · 1v1 单挑或 2v2 四人组队 · 随机空间</small>
+        </div>
+      </button>
+      <button class="title-card" data-act="titleGo:squad">
+        <div class="title-card-bg" style="background-image:url('assets/scenes/sea.webp')"></div>
+        <div class="title-card-body">
+          <strong>🤝 四人合战</strong>
+          <small>怒海惊涛 · 与幽冥王打水电配合 · 体验完整一轮</small>
+        </div>
+      </button>
+      <button class="title-card" data-act="titleGo:pvp" id="titlePvpBtn">
+        <div class="title-card-bg" style="background-image:url('assets/scenes/orbit.webp')"></div>
+        <div class="title-card-body">
+          <strong>🌐 好友联机</strong>
+          <small>生成邀请链接 · WebRTC P2P 在线实时单挑</small>
+        </div>
+      </button>
+      <button class="title-card" data-act="titleGo:practice">
+        <div class="title-card-bg" style="background-image:url('assets/scenes/abyss.webp')"></div>
+        <div class="title-card-body">
+          <strong>🎯 连招练习场</strong>
+          <small>火爆 / 水电 / 兽潮 / 机械超频 · 固定手牌随时试招</small>
+        </div>
+      </button>
+    </div>
+    <footer class="title-footer">
+      <button class="title-link" data-act="titleGo:guide">📖 玩法与连招图鉴</button>
+      <button class="title-link" data-act="titleGo:continue">🎴 直接进入战场</button>
+      <span class="title-ver">V2.9 · 纸上风云</span>
+    </footer>
+  </div>
+</section>
 <main id="table">
   <div id="land" aria-hidden="true"></div><canvas id="weather" aria-hidden="true"></canvas>
   <header>
-    <div class="brand">
+    <button class="brand brand-btn" data-act="openTitle" aria-label="返回开始界面" data-tip="返回开始界面｜切换单人远征、自由对战、好友联机或练习场">
       <img src="assets/ui/brand.webp" alt="纸上风云">
       <span>贰零<br>壹贰</span>
-    </div>
+    </button>
     <div class="mapTitle">
       <button id="location" data-act="map" aria-label="空间法则与战场预览"></button>
       <small id="advantage"></small>
