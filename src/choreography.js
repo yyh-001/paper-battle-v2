@@ -1,5 +1,6 @@
 import { flame } from './fire.js'
 import { createTalisman } from './talisman.js'
+import { actionEffects } from './actions.js'
 
 // Coordinates are in CSS pixels. u runs 0..1 up to contact, a runs 0..1 after it.
 // Animation is sampled by time, with stable pseudo-random seeds even on replay.
@@ -10,13 +11,14 @@ const ease = t => clamp(t)**2*(3-2*clamp(t))
 const out = t => 1-(1-clamp(t))**3
 const rand = i => Math.abs(sin(i*78.23+4.21)*4732)%1
 const mix = (x,y,t) => x+(y-x)*t
+const thrown = { 炸弹:'orb', 手榴弹:'pine', 水雷:'tide', 燃烧弹:'flask' }
 const rigs = { 鲨鱼:'shark', 野猪:'boar', 毛毛虫:'grub' }
 
 export function choreography(ctx, fx, imageFor) {
   const { glow, layer, stroke, debris } = fx
   const burn = createTalisman(ctx, fx)
   const atlases = {}
-  for (const key of Object.values(rigs)) {
+  for (const key of Object.values({...rigs,...thrown})) {
     const img = atlases[key] = new Image()
     img.src = imageFor('fx/'+key)
   }
@@ -227,52 +229,129 @@ export function choreography(ctx, fx, imageFor) {
     if(a>0) ignition(x,y,s*(big?1:.82),time,a,d,big)
   }
 
+  // The bomber crosses overhead before the first shell lands. The other
+  // impacts are staggered around that target, with no extra damage events.
+  function airstrike({x,y,ox,s,u,a,card}) {
+    const d=x>ox?1:-1, plane=card.name!=='排炮'
+    const count=card.name==='地毯式轰炸'?5:3
+    const altitude=Math.max(s*.105,y-s*.48)
+    if(plane && a<.2) {
+      const px=mix(ox,x,(u+a)*1.4)
+      const py=altitude-s*.06*sin(u*PI)
+      const fade=ease(u*4)*(1-ease(a*5))
+      ctx.save();ctx.translate(px,py);ctx.scale(d*s*.36,s*.36);ctx.rotate(-.09)
+      for(const side of [-1,1]) {
+        const trail=ctx.createLinearGradient(-1.7,0,-.1,0)
+        trail.addColorStop(0,'#9cccd000');trail.addColorStop(1,'#d7faff')
+        ctx.globalAlpha=fade*.68;ctx.fillStyle=trail
+        ctx.fillRect(-1.7,side*.24,1.45,.021)
+      }
+      ctx.globalAlpha=fade
+      const surface=ctx.createLinearGradient(0,-.48,0,.5)
+      ;['#252c38','#788997','#e8f7f9','#52637b','#151723'].forEach((c,i)=>surface.addColorStop(i/4,c))
+      path('M.49 0 Q.46 -.068 .22 -.077 L-.34 -.48 L-.46 -.48 L-.21 -.07 L-.41 -.048 L-.56 -.2 L-.63 -.18 L-.55 0 L-.63 .18 L-.56 .2 L-.41 .048 L-.21 .07 L-.46 .48 L-.34 .48 L.22 .077 Q.46 .068 .49 0',surface)
+      path('M.38 0 Q.25 -.09 .13 0 Q.25 .09 .38 0','#233648')
+      for(const side of [-1,1]) {
+        ellipse(-.09,side*.24,.13,.037,'#293949')
+        ellipse(-.19,side*.24,.036,.029,'#ffcf72')
+      }
+      ctx.restore()
+    }
+    for (let i=0;i<count;i++) {
+      const p=i/(count-1), delay=p*.32
+      const end=x+d*s*(p-.42)*.55, ground=y+s*(.08+.056*sin(i*5))
+      const start=plane?x-d*s*.49:ox
+      const t=clamp((u-.34+a-delay)/.66)
+      const px=mix(start,end,t),py=mix(altitude,ground,t*t)
+      if (!t) continue
+      if(t<1) {
+        const angle=Math.atan2(2*t*(ground-altitude),end-start)
+        ctx.save();ctx.translate(px,py);ctx.rotate(angle);ctx.scale(s*.097,s*.097)
+        path('M-.5 -.18 L-2.8 0 L-.5 .18','#ffce6870')
+        path('M-.47 -.08 L-1.97 0 L-.47 .08','#ffe99e')
+        const metal=ctx.createLinearGradient(0,-.22,0,.22)
+        ;['#0e1422','#cbd2cf','#596460','#141b20'].forEach((c,i)=>metal.addColorStop(i/3,c))
+        path('M-.53 -.3 L-.25 -.17 H.18 Q.92 0 .18 .17 H-.25 L-.53 .3 Z',metal)
+        ctx.fillStyle='#ffb138';ctx.fillRect(.1,-.16,.078,.32)
+        ctx.restore()
+      } else {
+        const age=clamp((a-delay)/.61)
+        layer('blast',i%4,end,ground-s*age*.18,s*(.18+out(age)*.72),i*.68,1-ease(age))
+        layer('embers',2,end,ground,s*(.41+age*.79),.24,1-ease(age))
+        debris(end,ground,s*.48,age,17,'#ffbd56',.86)
+      }
+    }
+  }
+
   function projectile(pose) {
     const {x,y,ox,oy,s,u,a,time,card,result}=pose
-    const bomb=['炸弹','手榴弹','水雷'].includes(card.name)
     const bottle=card.name==='燃烧弹'
-    const big=result.combos?.some(c => c.key==='blast') || card.value>=5
+    const big=result.combos?.some(c => c.key==='blast') || card.value>=50
     const d=x>ox?1:-1
     if (card.name==='喷火枪' || card.name==='火棒') return fireAttack(pose,big)
-    const pos=p=>[mix(ox,x,p**1.42),mix(oy,y,p)-sin(p*PI)*s*(bomb||bottle?.28:.1)]
-    const [px,py]=pos(u)
+    if (['地毯式轰炸','轰炸机','排炮'].includes(card.name)) {
+      airstrike(pose)
+      if (a && big) ignition(x,y,s,time,a,d,true)
+      return
+    }
+    const type=thrown[card.name]
     if (!a) {
-      if(!bomb && !bottle){
+      if (!type) {
+        const px=mix(ox,x,u**1.42),py=mix(oy,y,u)-sin(u*PI)*s*.1
         flame(ctx,px,py,s*.32,s*.45,time*2,.93,-d*PI*.46)
         glow(px,py,s*.13,'#ffb556',.8)
+        layer('blast',0,px,py,s*.33,u*tau,.85)
+        return
       }
-      if(bomb || bottle) {
-        const r=s*(.05+.074*sin(u*PI)+u*.04)
-        ctx.save(); ctx.translate(px,py); ctx.rotate(d*(5.1*u-.96)); ctx.scale(r,r)
-        if (bottle) {
-          const glass=ctx.createLinearGradient(-.48,0,.48,0)
-          ;['#1d1211','#9a3212','#ffb143','#682211','#2e1810','#ffe399'].forEach((c,i)=>glass.addColorStop(i/5,c))
-          path('M-.2 -1.1 H.2 V-.48 Q.52 -.32 .52 -.06 V1 Q.5 1.12 .35 1.12 H-.35 Q-.52 1.12 -.52 1 V-.06 Q-.52 -.32 -.2 -.48Z',glass)
-          path('M-.43 .12 H.46 V.8 H-.43Z','#e7b56b')
-          path('M0 .18 L.22 .46 L0 .74 L-.22 .46Z','#9c210a')
-          path('M-.39 -.09 L-.28 -.21 L-.29 .94 L-.36 .97Z','#fff9caad')
-          path('M-.11 -1.12 L-.09 -1.45 L.14 -1.52 L.13 -1.04Z','#3a2015')
-          const backdraft=-d*(5.1*u-.96)-d*(.28+.89*u)
-          flame(ctx,.02,-1.35,1.34,2.06,time*1.84,1,backdraft)
-          glow(.02,-1.32,1.34,'#ff651c',.55)
-        } else {
-          const iron=ctx.createRadialGradient(-.39,-.52,.03,-.22,-.32,1.39)
-          ;['#e7e4d1','#686670','#28232f','#120f13','#450d08','#ffbc48'].forEach((c,i)=>iron.addColorStop(i/5,c))
-          ellipse(0,0,1,1,iron)
-          path('M-.3 -.88 V-1.16 H.3 V-.88 Q0 -.78 -.3 -.88Z','#815532')
-          ellipse(0,-1.16,.3,.09,'#ffdc92')
-          const wick=1-u
-          const end=[.93*wick,-1.15-1.42*wick+.9*wick*wick]
-          stroke([[0,-1.15],[.46*wick,-1.15-.71*wick],end],'#eeae66',.09,1)
-          layer('blast',0,...end,1.7,u,1)
-          for(let i=1;i<12;i++){
-            const p=(u*8+rand(i))%1
-            stroke([end,[end[0]+cos(i*2)*p,end[1]+sin(i*2)*p]],'#ffe784',.026,1-p)
-          }
+      // Give the throw a release point in front of the actor's hand.
+      // Gravity bends the arc while the spinning prop crosses the table.
+      const travel=clamp((u-.14)/.86)
+      const reach=Math.min(Math.abs(x-ox)*.29,s*.28)
+      const releaseX=ox+d*reach, releaseY=oy+s*.07
+      const height=Math.min((releaseY+y)*.5-pose.h*.145,s*.63)
+      const mine=type==='tide'
+      const px=mix(releaseX,x,travel)
+      const py=mix(releaseY,y,travel)-4*travel*(1-travel)*(mine?-s*.19:height)
+      const z=sin(travel*PI)
+      const r=s*(.048+.048*z+.033*travel)*out(u*7)
+      const roll=d*(mine?travel*1.5-.4:travel*(type==='pine'?4.74:3.44)-.9)
+      if (mine) {
+        spray(px,py+s*.02,s*.38,travel,d)
+        ring(px,py+r*.85,r*2,.18,'#9beeff',1.7,.65)
+      }
+      if (r<.1) return
+      const texture=atlases[type], frame=Math.round(23*travel)
+      ctx.save()
+      ctx.translate(px,py)
+      ctx.rotate(roll)
+      ctx.scale(r,r)
+      if(texture.naturalWidth) {
+        const size=texture.naturalWidth/6
+        ctx.shadowColor='#0b1225a8'
+        ctx.shadowBlur=5
+        ctx.drawImage(texture,frame%6*size,Math.floor(frame/6)*size,size,size,-1.8,-1.8,3.6,3.6)
+        ctx.shadowBlur=0
+      } else pose.prop(pose.icon,0,0,2.35)
+      const top=cos(.35*cos(frame/23*tau+.2))
+      if (bottle) {
+        flame(ctx,.02,-1.24*top,1.36,2.52,time*1.84,1,-roll-d*(.32+.95*u))
+        glow(.02,-1.31*top,1.4,'#ff651c',.55)
+      } else if(type==='orb') {
+        const wick=1-travel, neck=-1.19*top
+        const end=[.93*wick,neck-1.42*wick+.9*wick*wick]
+        stroke([[0,neck],[.46*wick,neck-.71*wick],end],'#eeae66',.09,1)
+        layer('blast',0,...end,1.7,u,1)
+        for(let i=1;i<12;i++){
+          const p=(u*8+rand(i))%1
+          stroke([end,[end[0]+cos(i*2)*p,end[1]+sin(i*2)*p]],'#ffe784',.026,1-p)
         }
-        ctx.restore()
-      } else layer('blast',0,px,py,s*.33,u*tau,.85)
+      }
+      ctx.restore()
       return
+    }
+    if (type==='tide') {
+      spray(x,y+s*.14,s*1.37,a,d)
+      shockwave(x,y+s*.18,s*1.35,a,'#6bcfff')
     }
     if(bottle || big || card.tags.includes('火')) ignition(x,y,s,time,a,d,big)
     if(bottle && !big) return
@@ -405,7 +484,28 @@ export function choreography(ctx, fx, imageFor) {
     ctx.clip()
     const edge=r*.179
     ctx.lineWidth=1.3;ctx.strokeStyle=light
-    for(let i=-5;i<=5;i++) for(let j=-4;j<=4;j++) {
+    if (water) {
+      // Water sheets curl around the volume instead of sharing the armour grid.
+      for (let j=0;j<9;j++) {
+        ctx.save()
+        ctx.rotate(-.47+sin(time*4+j)*.11)
+        const t=(time*.95+j/9)%1, yy=r*(1-2*t)
+        const width=sqrt(Math.max(0,r*r-yy*yy))
+        ctx.globalAlpha=alpha*sin(t*PI)*.88
+        ctx.translate(0,yy)
+        ring(0,0,width,.2,'#31b2ed',r*.063,.32,time*6+j,3.4)
+        ring(0,0,width,.2,'#c7ffff',r*.012,.86,time*6+j,2.45)
+        ctx.restore()
+      }
+      for(let i=0;i<37;i++) {
+        const p=(time+rand(i))%1
+        ctx.globalAlpha=alpha*sin(PI*p)
+        const dx=(rand(i+24)-.5)*1.86*r+r*.025*sin(time*14+i)
+        const dy=(1-2*p)*r, bubble=r*(.007+rand(i+4)**3*.034)
+        ellipse(dx,dy,bubble,bubble,'#76e6ff99')
+        ellipse(dx-bubble*.4,dy-bubble*.4,bubble*.4,bubble*.3,'#e6ffff')
+      }
+    } else for(let i=-5;i<=5;i++) for(let j=-4;j<=4;j++) {
       const dx=(i*1.5+time*1.4)*edge
       const dy=(j+(i%2)*.5)*sqrt(3)*edge
       ctx.globalAlpha=alpha*(.23+.64*clamp(1-Math.abs(dy/r+u*2.4-1.17-a*1.8)))
@@ -415,6 +515,17 @@ export function choreography(ctx, fx, imageFor) {
     }
     ctx.restore()
     ctx.shadowColor=light;ctx.shadowBlur=12
+    if (card.tags.includes('电')) {
+      for(let i=0;i<3;i++) {
+        ctx.beginPath()
+        for(let j=0;j<=24;j++) {
+          const theta=time*5+i*tau/3+j*.067
+          const radius=r*(.94+.13*rand(j+i*24+Math.floor(time*27)))
+          ctx.lineTo(cos(theta)*radius,sin(theta)*radius)
+        }
+        ctx.strokeStyle='#eeeaff';ctx.lineWidth=2;ctx.stroke()
+      }
+    }
     for(let i=0;i<4;i++) ring(0,0,r*1.045,1,light,2,.98,i*PI/2+time*2.6,1.3)
     ring(0,0,r*.93,1,'#fff',3,.91,3.76+time*.59,.55)
     ring(0,0,r*.93,1,light,1.8,.96,3.76+time*.59,.96)
@@ -611,11 +722,27 @@ export function choreography(ctx, fx, imageFor) {
     shockwave(x,y,s,a,'#ffe79d')
   }
 
-  function equip({x,y,s,u,a,time,card,result,icon,prop}) {
+  function equip({x,y,w,h,s,u,a,time,card,result,icon,prop}) {
     const mech=card?.tags.includes('械') || result.overclock
     const light=mech?'#74eafa':'#ffdc8b'
-    const alpha=ease(u*4)*(1-ease((a-.34)*1.54))
-    const r=s*(.18+.146*out(u)-a*a*.12)
+    const dock=result.dock
+    const alpha=ease(u*5)*(1-(dock?ease(a*5):ease((a-.34)*1.54)))
+    const travel=dock?ease((u-.49)/.51):0
+    let r=s*(.18+.146*out(u)-a*a*.12)
+    if(dock) {
+      const dx=x<w/2?1:-1
+      const rise=clamp((y-s*.26)/s)
+      const startX=x+s*dx*.42, startY=Math.min(h-s*.27,y+s*(.29-.55*ease(u*2.4)))
+      const path=t=>[mix(startX,dock.x,t),mix(startY,dock.y,t)-s*rise*.54*sin(PI*t)]
+      const end=path(travel)
+      x=end[0];y=end[1]
+      r=mix(s*(.13+.082*out(u*2)),dock.size*.52,travel)
+      if(travel>0) {
+        const trail=Array.from({length:20},(_,i)=>path(Math.max(0,travel-(19-i)*.026)))
+        stroke(trail,light,6,alpha*.28)
+        stroke(trail,'#fff8db',1.7,alpha*.96)
+      }
+    }
     glow(x,y,r*1.62,light,alpha*.75)
     ctx.save()
     ctx.globalAlpha=alpha
@@ -629,7 +756,7 @@ export function choreography(ctx, fx, imageFor) {
     } else mandala(x,y,r,time*2.5,1,light)
     ctx.restore()
     if(icon) prop(icon,x,y,r*1.22,0,alpha)
-    if(a) shockwave(x,y,s,a,light)
+    if(a) shockwave(x,y,dock?s*.45:s,a,light)
   }
 
   // Smoke cells share the wave's turbulence texture; only their projected
@@ -741,6 +868,7 @@ export function choreography(ctx, fx, imageFor) {
     shockwave(x,y,s,a,'#ff643a')
   }
 
+  const flourish=actionEffects(ctx,fx,wave,spray)
   return pose => {
     const {x,y,s,u,a,time,card,result,icon,prop,ox,oy}=pose
     const key=rigs[card?.name]
@@ -781,6 +909,7 @@ export function choreography(ctx, fx, imageFor) {
       shockwave(x,y,s,a,'#ffab57')
       return
     }
+    if (flourish(pose)) return
     if (key && atlases[key].naturalWidth) return animal(pose,key)
     if (kind==='realm') return portal(pose)
     if (kind==='cage') return prison(pose)

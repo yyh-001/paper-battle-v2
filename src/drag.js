@@ -1,7 +1,8 @@
 /* 杀戮尖塔式贝塞尔曲线拖动释放与瞄准系统 */
 import { cardDef, isAttack, roleOf, fmtNum } from './engine.js'
+import { projectMove, projectedText, previewBar } from './forecast.js'
 
-export function createCardDragSystem({ getGame, getMySeat = () => 0, canInteract, onPlay, onProxy, onTrap, onBurn, onSound }) {
+export function createCardDragSystem({ getGame, getMySeat = () => 0, selectedCombo, canInteract, onPlay, onProxy, onTrap, onBurn, onSound }) {
   const layer = document.getElementById('dragLayer')
   const svg = document.getElementById('bezierSvg')
   const ghostHost = document.getElementById('dragGhost')
@@ -105,14 +106,17 @@ export function createCardDragSystem({ getGame, getMySeat = () => 0, canInteract
       if (plan.piercing) extra.push('穿盾')
       if (game.alienResist(q, c)) extra.push('抗性 ×0.45')
       if (c.charge && !game.hasRelic('cosmos', p)) extra.push('下回合落地')
-      return [slot ? q.gear[slot].name + ' · 耐久 ' + q.gear[slot].hp : roleOf(q).name, '防御前 ' + fmtNum(plan.damage) + ' 伤', ...extra].join(' · ')
+      const { prevented, loss } = game.defensePlan(q, plan)
+      const label = slot ? q.gear[slot].name + ' · 耐久 ' + q.gear[slot].hp : roleOf(q).name
+      const hit = prevented ? plan.damage + ' 伤 − 抵挡 ' + prevented + '，预计扣 ' + loss + ' 血' : '预计扣 ' + loss + ' 血'
+      return [label, hit, ...extra].join(' · ')
     }
     if (c.kind === 'full') return `💚 ${roleOf(q).name} 回复满血`
     if (c.kind === 'smoke') return `💨 掩护 ${roleOf(q).name}`
     if (c.kind === 'cage') return `⛓️ 囚禁 ${roleOf(q).name} (${c.value}点)`
     if (c.kind === 'sleep') return `💤 催眠 ${roleOf(q).name}`
-    if (c.kind === 'dot') return `${c.name} · ${roleOf(q).name} 每回合扣血 × 3`
-    if (c.kind === 'intercept') return q.charging ? `🚀 摧毁蓄力大招并反伤3!` : `🚀 目标未蓄力（拖到左侧暗置！）`
+    if (c.kind === 'dot') return `${c.name} · ${roleOf(q).name} 每回合 −${q.marks.vuln ? 20 : 10} 血 × 3`
+    if (c.kind === 'intercept') return q.charging ? `🚀 摧毁蓄力大招并反伤 30！` : `🚀 目标未蓄力（拖到左侧暗置！）`
     return `✨ 对 ${roleOf(q).name} 使用 ${c.name}`
   }
 
@@ -139,6 +143,12 @@ export function createCardDragSystem({ getGame, getMySeat = () => 0, canInteract
   function startVisualDrag() {
     const { piece, cardEl, targeted, reason, canBurn, canTrap } = drag
     drag.active = true
+    // Suspend the tapped card's preview until we know where this drag lands.
+    drag.suspended = [...document.querySelectorAll('.fighter .future,.fighter .projection')].map(node => {
+      const place = document.createComment('preview')
+      node.replaceWith(place)
+      return () => place.replaceWith(node)
+    })
     cardEl.classList.add('dragging-origin')
     layer.hidden = false
     onSound?.('slide')
@@ -181,7 +191,7 @@ export function createCardDragSystem({ getGame, getMySeat = () => 0, canInteract
     const inWindow = x >= 0 && y >= 0 && x < innerWidth && y < innerHeight
     if (inWindow && hitBox(dropZoneBurn, x,y,3)) {
       if (canBurn) action = { type:'burn' }
-      tip = canBurn ? '松手燃纸 · 墨力 +1 · 护盾 +1' : '本回合已燃纸'
+      tip = canBurn ? '松手燃纸 · 墨力 +1 · 护盾 +10' : '本回合已燃纸'
     } else if (inWindow && canTrap && hitBox(dropZoneTrap,x,y,3)) {
       action = { type:'trap' }
       tip = '松手暗置「' + c.name + '」'
@@ -189,13 +199,35 @@ export function createCardDragSystem({ getGame, getMySeat = () => 0, canInteract
       if (reason) tip = reason + (canBurn ? ' · 可拖进左下方火炉' : '')
       else if (targeted) {
         const hit = aimedAt(x,y,c)
-        if (hit?.invalid) tip = '这张牌不能攻击该道具'
+        if (hit?.invalid) tip = drag.combo ? '连招请瞄准人物，拆装备需单独出牌' : '这张牌不能攻击该道具'
         else if (hit) {
           if (!hit.slot) fighterElForSide(hit.side).classList.add('drop-target-active')
           action = { type:'target', ...hit }
-          tip = previewLabel(game,piece,hit.side,hit.slot)
+          tip = drag.combo
+            ? roleOf(game.players[hit.side]).name + ' · ' + drag.combo.pieces.map(c=>c.name).join(' ＋ ') + ' · 共 ' + drag.combo.cost + ' 墨'
+            : previewLabel(game,piece,hit.side,hit.slot)
         } else if (game.current.cage && isAttack(c)) tip = '瞄准自己的囚笼'
       } else action = { type:'play' }
+    }
+    const side = action?.type === 'target' ? action.side
+      : action?.type === 'play' && c.kind === 'food' ? getMySeat() : null
+    const key = side != null ? side + '-' + (action.slot || '') : ''
+    if (drag.aimKey !== key) {
+      if (drag.previewSeat) previewBar(drag.previewSeat,null)
+      drag.aimKey = key
+      drag.previewSeat = key ? fighterElForSide(side) : null
+      drag.plan = key ? projectMove(game,drag.combo?.pieces || [piece],side,action.slot) : null
+      if (drag.previewSeat) previewBar(drag.previewSeat,drag.plan)
+    }
+    if (drag.plan) {
+      if (drag.combo || drag.plan.cage != null || drag.plan.delta > 0 || drag.plan.guard > 0) {
+        tip = roleOf(game.players[side]).name + ' · ' + projectedText(drag.plan)
+        if (drag.combo) tip += ' · ' + drag.combo.pieces.length + ' 连 · 共 ' + drag.combo.cost + ' 墨'
+      }
+      if (drag.plan.risk) tip += ' · ' + drag.plan.risk
+      if (drag.plan.assist != null) tip += ' · ' + roleOf(game.players[drag.plan.assist]).name + '助攻'
+      if (drag.plan.self < 0 && side !== game.active) tip += ' · 反伤 ' + (-drag.plan.self)
+      if (drag.plan.stopped) tip += ' · 濒死后暂停'
     }
     drag.hoverAction = action
     dropZoneBurn.classList.toggle('hot',action?.type === 'burn')
@@ -223,6 +255,8 @@ export function createCardDragSystem({ getGame, getMySeat = () => 0, canInteract
   function finishDrag(commit) {
     if (!drag) return
     const { id, active, hoverAction:action, cardEl, uid, piece, game } = drag
+    if (drag.previewSeat) previewBar(drag.previewSeat,null)
+    drag.suspended?.forEach(restore => restore())
     drag = null
     if (!active) return
     completedPointer = id
@@ -252,7 +286,7 @@ export function createCardDragSystem({ getGame, getMySeat = () => 0, canInteract
     completedPointer = null
     if (!canInteract()) return
     if (e.pointerType === 'touch') {
-      const button = e.target.closest('#hand button,#middle button,#furnace,#commands button,.targeting .inspect,.targeting .gearIcon')
+      const button = e.target.closest('#hand button,#middle button,#furnace,#commands button,#nav button,#lessons button,.targeting .inspect,.targeting .gearIcon,.targeting .chainTarget')
       if (button && !button.disabled) tap = { button, id:e.pointerId, x:e.clientX, y:e.clientY }
     }
     const cardEl = e.target.closest('#hand button.card[data-act^="hand:"]')
@@ -263,10 +297,12 @@ export function createCardDragSystem({ getGame, getMySeat = () => 0, canInteract
     const piece = p.hand.find(x => x.uid === uid)
     if (!piece) return
     const reason = game.reason(piece), targeted = isTargetedCard(game,piece)
+    const combo = selectedCombo?.(uid)
+    const targets = targeted && !reason ? game.targets(cardDef(piece)) : []
     const r = cardEl.getBoundingClientRect()
     drag = {
       uid, piece, cardEl, game, targeted, reason, id:e.pointerId, touch:e.pointerType === 'touch',
-      targets: targeted && !reason ? game.targets(cardDef(piece)) : [],
+      combo, targets: combo ? targets.filter(t => !t.slot && t.side !== p.side) : targets,
       canBurn: !p.burnedThisTurn, canTrap: game.canTrap(piece) && p.ap >= game.trapCost(piece,p),
       originX:r.left+r.width/2, originY:r.top+r.height*.42,
       startX:e.clientX, startY:e.clientY, lastX:e.clientX, active:false

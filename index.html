@@ -4,11 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="icon" href="data:,">
-<title>纸上风云 · 万象交锋 V2.4</title>
+<title>纸上风云 · 万象交锋 V2.8</title>
 <link rel="stylesheet" href="styles/base.css">
 <link rel="stylesheet" href="styles/v2.css">
 <link rel="stylesheet" href="styles/battle.css">
 <link rel="stylesheet" href="styles/cinema.css">
+<link rel="stylesheet" href="styles/clarity.css">
+<link rel="stylesheet" href="styles/stage.css">
+<link rel="stylesheet" href="styles/round.css">
 </head>
 <body>
 <main id="table">
@@ -32,15 +35,17 @@
     <article id="p3" class="fighter right"></article>
     <canvas id="battleFx" aria-hidden="true"></canvas>
     <canvas id="reaction" aria-hidden="true"></canvas>
-    <div id="feed" role="log" aria-live="polite" aria-label="出牌播报" aria-relevant="additions"></div>
+    <div id="feed" role="log" aria-live="polite" aria-label="出牌播报" aria-relevant="additions text"></div>
     <div id="legend" aria-hidden="true"></div>
+    <div id="merge" aria-hidden="true"></div>
+    <div id="chain" aria-live="polite"></div>
     <div id="middle"></div>
     <div id="lessons"></div>
   </section>
   <section class="desk" aria-label="手牌区">
     <div id="handCount" class="ornament"></div>
     <div id="stock">
-      <button id="furnace" data-act="furnace" data-tip="燃纸 · 每回合一次｜把手牌拖到火炉里，或先选牌再点火炉，获得 1 墨力和 1 护盾。">
+      <button id="furnace" data-act="furnace" data-tip="燃纸 · 每回合一次｜把手牌拖到火炉里，或先选牌再点火炉，获得 1 墨力和 10 护盾。">
         <div class="bowl"><svg viewBox="0 0 128 128" aria-hidden="true">
           <defs>
             <linearGradient id="bronze">
@@ -64,10 +69,11 @@
           <path d="M64 74 83 90 64 107 45 90Z" fill="#351b15" stroke="url(#rim)" stroke-width="2"/>
           <path d="M29 83 40 85 43 91 35 91M99 83 88 85 85 91 93 91M64 79 64 90 56 91 64 99 72 91 69 88" fill="none" stroke="#ffca68" stroke-width="2"/>
         </svg><canvas id="hearth" width="256" height="130" aria-hidden="true"></canvas></div>
-        <span><strong>燃纸</strong><small>墨 +1 · 盾 +1</small></span>
+        <span><strong>燃纸</strong><small>墨 +1 · 盾 +10</small></span>
       </button>
     </div>
     <div id="hand"></div>
+    <svg id="links" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"></svg>
     <div id="commands"></div>
   </section>
 </main>

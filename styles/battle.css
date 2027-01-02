@@ -108,7 +108,7 @@
  .ap-orb{width:10px;height:10px}
  #commands .end{min-width:0;width:96%}
 }
-@media(orientation:portrait),(max-width:700px) {
+@media(orientation:portrait) {
  #table{--bottom:40%;grid-template-rows:92px 1fr var(--bottom);min-height:580px}
  #table header{display:grid!important;grid-template-columns:auto 1fr;gap:0 8px!important;padding:3px 10px!important}
  #table .brand:before{font-size:min(6.6vw,34px);white-space:nowrap}

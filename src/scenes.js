@@ -1,4 +1,6 @@
 import { flame, brazier } from './fire.js'
+import { scenery } from './atmosphere.js'
+import { blastFront, discharge } from './resonance.js'
 // 远景与招式独立绘制。远景限帧，出牌后只在演出期间绘制前景。
 const sin = Math.sin, cos = Math.cos, tau = Math.PI * 2
 const noise = i => Math.abs(sin(i * 128.23 + 34) * 3917.21) % 1
@@ -117,8 +119,9 @@ function wind(ctx,w,h,t) {
 }
 
 function landscape(ctx,w,h,t,key) {
-  if (key === 'abyss') vents(ctx,w,h,t)
   if (key === 'sea') sea(ctx,w,h,t)
+  scenery(ctx,w,h,t,key)
+  if (key === 'abyss') vents(ctx,w,h,t)
   if (key === 'peak') wind(ctx,w,h,t)
   if (key === 'orbit') {
     ctx.save()
@@ -134,7 +137,7 @@ function landscape(ctx,w,h,t,key) {
   if (['peak','gate','ghost','snow'].includes(key)) {
     for (let i = 0; i < 15; i++) {
       const x = ((t * (.014 + .009 * (i % 2)) + noise(i)) % 1.7 - .35) * w
-      glow(ctx,x,h * (.39 + .47 * noise(i * 3) + .04 * sin(t + i)),.26 * w,.09 * h,key === 'ghost' ? '#52ffe933' : '#fff4dd45')
+      glow(ctx,x,h * (.39 + .47 * noise(i * 3) + .04 * sin(t + i)),.26 * w,.09 * h,key === 'ghost' ? '#52ffe928' : '#fff4dd19')
     }
   }
   if (key === 'peak' || key === 'gate') {
@@ -192,7 +195,7 @@ export function startLandscape(canvas, enabled, hearth) {
   return set
 }
 
-function lightning(ctx,w,h,t,point,impact) {
+function lightning(ctx,w,h,t,point,impact,local) {
   const power = clamp((t-.06)*5) * (1-clamp((t-impact-.15)*2.5))
   if (!power) return
   const seed = Math.floor(t*22)
@@ -208,7 +211,7 @@ function lightning(ctx,w,h,t,point,impact) {
       const nx=x0+(x1-x0)*f+(noise(seed*23+i+j)-.5)*h*.151*sin(f*Math.PI)
       const ny=y0+(y1-y0)*f+(noise(seed*18+i+j+45)-.5)*h*.13*sin(f*Math.PI)
       line.lineTo(nx,ny)
-      if(!b && i%6===3) arc(nx,ny,nx+(noise(j+i)-.5)*h*.52,ny+h*.22,9,j+i,true)
+      if(!b && i%6===3) arc(nx,ny,nx+(noise(j+i)-.5)*h*(local ? .23 : .52),ny+h*(local ? .1 : .22),9,j+i,true)
     }
     ctx.shadowColor='#36bcff';ctx.shadowBlur=b?0:13
     ctx.lineWidth=b?1.3:6;ctx.strokeStyle=b?'#a2dfff':'#2295fc';ctx.stroke(line)
@@ -216,9 +219,15 @@ function lightning(ctx,w,h,t,point,impact) {
       ctx.lineWidth=1.8;ctx.strokeStyle='#f1feff';ctx.stroke(line)
     }
   }
-  const p=clamp((t-.1)*4)
-  arc(x,y,x*(1-p),y+(h*.67-y)*p,42,21,false)
-  arc(x,y,x+(w-x)*p,y+(h*.21-y)*p,42,71,false)
+  if (local) {
+    const p=clamp((t-impact+.045)*9)
+    const reach=Math.min(w*.115,h*.26)*point.scale
+    for (const d of [-1,1]) if (p>0) arc(x,y,x+d*reach*p,y+(h*point.feet-y)*p,26,d*33,false)
+  } else {
+    const p=clamp((t-.1)*4)
+    arc(x,y,x*(1-p),y+(h*.67-y)*p,42,21,false)
+    arc(x,y,x+(w-x)*p,y+(h*.21-y)*p,42,71,false)
+  }
   ctx.restore()
 }
 
@@ -277,9 +286,14 @@ export function playReaction(canvas,effect,ev,point,impact) {
     ctx.fillStyle=shade
     ctx.fillRect(0,0,w,h)
     if(effect==='trap') eyes(ctx,w,h,t)
-    if(effect==='mech'||effect==='shock') lightning(ctx,w,h,t,point,impact)
+    if(effect==='mech'||effect==='shock') lightning(ctx,w,h,t,point,impact,effect==='shock')
     if(ev.realm==='abyss') vents(ctx,w,h,t*2.6,1.2*sin(t*Math.PI))
-    if(effect==='blast' && a>0) glow(ctx,x,y,h*.56,h*.49,'#ff521841')
+    const radius=Math.min(w*.36,h*.64)*point.scale
+    if(effect==='blast' && a>0) {
+      glow(ctx,x,y,h*.56,h*.49,'#ff521841')
+      blastFront(ctx,x,y,radius,a)
+    }
+    if(effect==='shock') discharge(ctx,x,h*point.feet,radius,a)
     if(effect==='beast' && a>0) {
       const n=Math.min(4,ev.combos.find(c=>c.key==='beast').count)
       const size=Math.min(w*.32,h*.64)*point.scale

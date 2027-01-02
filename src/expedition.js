@@ -17,7 +17,13 @@ export class Expedition {
   static load() {
     try {
       const raw = JSON.parse(localStorage.getItem(EXP_STORAGE_KEY))
-      if (!raw || raw.version !== 2) return null
+      if (raw?.version === 2) {
+        raw.version = 3
+        raw.maxHp = raw.heroId === 13 ? 240 : raw.maxHp * 10
+        raw.hp = Math.min(raw.maxHp, Math.round(raw.hp * 10))
+        for (const node of raw.nodes) for (const foe of node.enemies || []) foe.hp *= 10
+      }
+      if (raw?.version !== 3) return null
       return Object.assign(Object.create(this.prototype), raw)
     } catch { return null }
   }
@@ -28,9 +34,9 @@ export class Expedition {
 
   constructor(heroId) {
     const r = Records.characters[heroId - 1]
-    this.version = 2
+    this.version = 3
     this.heroId = heroId
-    this.maxHp = (r.hp || 12) + 4 // 远征主角多 4 点容错血量
+    this.maxHp = (r.hp || 120) + 40 // 远征主角多 40 点容错血量
     this.hp = this.maxHp
     this.deck = starterDeckFor(heroId).map((name, i) => ({ id: i + 1, name, upgrade: null }))
     this.nextCardId = this.deck.length + 1
@@ -46,10 +52,10 @@ export class Expedition {
     const bossId = pickRandom([1, 6, 23], 1)[0]
 
     this.nodes = [
-      { type: 'battle', title: '第一关 · 墨林哨兵', scene: 'forest', enemies: [{ id: foes[0], hp: 11 }] },
-      { type: 'elite',  title: '第二关 · 精英阻击', scene: 'sea',    enemies: [{ id: foes[1], hp: 14 }], relicDrop: true },
+      { type: 'battle', title: '第一关 · 墨林哨兵', scene: 'forest', enemies: [{ id: foes[0], hp: 110 }] },
+      { type: 'elite',  title: '第二关 · 精英阻击', scene: 'sea',    enemies: [{ id: foes[1], hp: 140 }], relicDrop: true },
       { type: 'camp',   title: '第三关 · 笔墨营地', scene: 'orbit',  desc: '休整回血，或用「手稿红笔」永久改造一张卡牌！' },
-      { type: 'elite',  title: '第四关 · 双雄合围', scene: 'night',  enemies: [{ id: foes[2], hp: 11 }, { id: foes[3], hp: 11 }], relicDrop: true },
+      { type: 'elite',  title: '第四关 · 双雄合围', scene: 'night',  enemies: [{ id: foes[2], hp: 110 }, { id: foes[3], hp: 110 }], relicDrop: true },
       { type: 'boss',   title: '终极首领战 · ' + BossConfigs[bossId].name, scene: BossConfigs[bossId].home, enemies: [{ id: bossId, hp: BossConfigs[bossId].hp, bossId }] }
     ]
     this.save()
@@ -94,7 +100,7 @@ export class Expedition {
       this.save()
       return
     }
-    this.hp = Math.min(this.maxHp, Math.max(1, player.hp + 2)) // 战后自动小憩回 2 血
+    this.hp = Math.min(this.maxHp, Math.max(1, player.hp + 20)) // 战后自动小憩回 20 血
     if (this.stage >= this.nodes.length - 1) {
       this.status = 'victory'
       this.save()

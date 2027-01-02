@@ -46,6 +46,6 @@ const html = read('index.html')
   .replace('assets/ui/brand.webp', () => url('assets/ui/brand.webp'))
   .replace('<script type="module" src="src/main.js"></script>', () =>
     '<script type="module">' + script.replaceAll('</script>', '<\\/script>') + '</script>')
-const target = resolve(process.argv[2] || '../PaperBattle-2.4.html')
+const target = resolve(process.argv[2] || '../PaperBattle-2.8.html')
 writeFileSync(target, html)
 console.log(target, (Buffer.byteLength(html)/1048576).toFixed(1) + ' MiB')

@@ -235,6 +235,48 @@ function createStrikes(ctx, imageFor) {
 
 
 
+  // Perspective ground impact. Chips lift under the transferred impulse,
+  // spin on two axes, strike the ground, then lose their vertical velocity.
+  function fracture(x,y,size,age,direction,color) {
+    const expansion=1-(1-age)**4
+    for(let i=0;i<23;i++){
+      const theta=i*2.399963
+      const depth=Math.sin(theta), power=random(i+48)
+      const radius=size*(.13+power*.57)*expansion
+      const dx=radius*(Math.cos(theta)+.16*direction)
+      const dy=radius*depth*.22
+      const life=age*(1.43+random(i+3)*.67)
+      const vertical=life<1 ? life*(1-life) : Math.max(0,(life-1)*(1.37-life))
+      const height=size*vertical*(.6+power*.98)
+      const r=(.006+.016*power)*size*(1+depth*.41)
+      ctx.save()
+      ctx.translate(x+dx,y+dy)
+      ctx.globalAlpha=1-ease((age-.56)/.44)
+      ctx.fillStyle='#1e121092'
+      ctx.beginPath();ctx.ellipse(0,0,r*1.54,r*.36,0,0,2*Math.PI);ctx.fill()
+      ctx.translate(0,-height)
+      ctx.rotate(theta+life*6.8);ctx.scale(r,r*(.64+.36*Math.cos(life*8)))
+      ctx.fillStyle='#261f20'
+      ctx.beginPath();ctx.moveTo(-1,-.7);ctx.lineTo(.38,-1.11);ctx.lineTo(1,.12);ctx.lineTo(.22,.9);ctx.lineTo(-.85,.21);ctx.fill()
+      ctx.fillStyle='#71605a'
+      ctx.beginPath();ctx.moveTo(-1,-.7);ctx.lineTo(.38,-1.11);ctx.lineTo(.22,.9);ctx.fill()
+      ctx.fillStyle=color
+      ctx.beginPath();ctx.moveTo(-1,-.7);ctx.lineTo(.38,-1.11);ctx.lineTo(.13,-.55);ctx.fill()
+      ctx.restore()
+    }
+    ctx.save()
+    ctx.translate(x,y);ctx.scale(1,.19)
+    ctx.strokeStyle=color;ctx.shadowBlur=7;ctx.shadowColor=color
+    for(let i=0;i<11;i++){
+      const r=size*expansion*(.32+.34*random(i))
+      const start=i*.62+.14*age
+      ctx.globalAlpha=(1-age)**2
+      ctx.lineWidth=1+size*.011*(1-age)
+      ctx.beginPath();ctx.arc(0,0,r,start,start+.5*random(i+28));ctx.stroke()
+    }
+    ctx.restore()
+  }
+
   function render(name, result, progress, contact, width, height) {
     const left = result.point ? result.point.x < .5 : result.target === 0
     const h = height * (width < height * 1.32 ? .98 : 1.04)
@@ -256,10 +298,49 @@ function createStrikes(ctx, imageFor) {
     layer('blast', 3, x, y - size * .12 * age, size * (.8 + age * 1.35), .1 * age, Math.sin(age * Math.PI))
     layer('blast', 1, x, y, size * (.2 + 1.35 * ease(age * 2)), .1 * age, 1 - ease(age))
   }
-  return { render, explosion, glow, stroke, layer, debris, barrier }
+  return { render, explosion, glow, stroke, layer, debris, barrier, fracture }
 }
 
 const spriteCache = new Map()
+
+// Split the equipped token at its old screen position, before the other
+// slots close up. The strike itself continues on the same impact clock.
+const chips = [
+  [[0,0],[.61,0],[.43,.45],[0,.66]],
+  [[.61,0],[1,0],[1,.43],[.43,.45]],
+  [[1,.43],[1,1],[.59,1],[.43,.45]],
+  [[.59,1],[0,1],[0,.66],[.43,.45]]
+]
+function breakToken(ctx, token, x, y, elapsed) {
+  if (!token || elapsed < 0 || elapsed >= 630) return
+  const { image, size } = token
+  const t = elapsed / 630
+  chips.forEach((chip,i) => {
+    const dx = i===0 || i===3 ? -1 : 1
+    const dy = i<2 ? -1.75 : -.32
+    ctx.save()
+    ctx.translate(x + dx*size*t*(i%2 ? 1.3 : .88), y + size*t*(dy+3.1*t))
+    ctx.rotate(dx*t*(i<2 ? 1.6 : -2.1))
+    ctx.globalAlpha = Math.min(1,(1-t)*1.9)
+    ctx.translate(-size/2,-size/2)
+    ctx.beginPath()
+    for (const [u,v] of chip) ctx.lineTo(u*size,v*size)
+    ctx.closePath()
+    ctx.clip()
+    ctx.fillStyle = '#ffedc4'
+    ctx.fillRect(0,0,size,size)
+    if (image?.naturalWidth) {
+      ctx.globalCompositeOperation = 'multiply'
+      ctx.drawImage(image,size*.06,size*.06,size*.88,size*.88)
+      ctx.globalCompositeOperation = 'source-over'
+    }
+    ctx.strokeStyle = t < .24 ? '#fff9ca' : '#926836'
+    ctx.lineWidth = 3
+    ctx.stroke()
+    ctx.restore()
+  })
+}
+
 export function createBattleEffects(canvas, imageFor) {
   const ctx = canvas.getContext('2d')
   const strikes = createStrikes(ctx, imageFor)
@@ -277,10 +358,12 @@ export function createBattleEffects(canvas, imageFor) {
       ink.drawImage(source, 0, 0)
       const pixels = ink.getImageData(0, 0, layer.width, layer.height), colors = pixels.data
       for (let i = 0; i < colors.length; i += 4) {
-        const white = Math.min(colors[i], colors[i + 1], colors[i + 2]), alpha = 255 - white
-        colors[i + 3] = alpha
+        const white = Math.min(colors[i], colors[i + 1], colors[i + 2])
+        // Key out the paper, preserving transparent art and metallic highlights.
+        const alpha = Math.min(255, Math.max(0, (248 - white) * 3.6))
+        colors[i + 3] *= alpha / 255
         if (alpha < 1) continue
-        for (let c = 0; c < 3; c++) colors[i + c] = (colors[i + c] - white) * 255 / alpha
+        for (let c = 0; c < 3; c++) colors[i + c] = 255 + (colors[i + c] - 255) * 255 / alpha
       }
       ink.putImageData(pixels, 0, 0)
     }
@@ -319,6 +402,10 @@ export function createBattleEffects(canvas, imageFor) {
       const a = Math.max(0, (time-impact) / (1-impact))
       const pose = { x,y,ox,oy,w,h,s,u,a,time,card,result,icon,prop }
       ctx.save()
+      const heavy=card?.family==='冷兵器' || name==='meteor' || card?.name==='野猪'
+      if (heavy && result.number<0 && a>0 && result.point.feet && !result.slot) {
+        strikes.fracture(x,h*result.point.feet,s*.78,a,Math.sign(x-ox),'#ffe192')
+      }
       if (!result.charging && !result.negated && specialMoves.includes(name) && name !== 'spear') {
         strikes.render(name, result, time, impact, w, h)
         if (result.combos?.some(c => c.key === 'blast') && a > 0) strikes.explosion(x,y,s,a)
@@ -329,6 +416,7 @@ export function createBattleEffects(canvas, imageFor) {
         if (result.blocked && a > 0) strikes.barrier(x,y,s,a,result.barrier === '水屏障')
       }
       ctx.restore()
+      breakToken(ctx,result.point.broken,x,y,(time-impact)*cue.duration)
     }
   }
   return { play, stop }

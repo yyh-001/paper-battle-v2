@@ -1,0 +1,156 @@
+/* A projected segment is a separate overlay. Real HP changes on contact. */
+#table .hp-track .projection {
+  position:absolute;inset-block:0;z-index:4;pointer-events:none;
+  background:repeating-linear-gradient(-52deg,#fff4b1 0 3px,#f7992c 3px 6px);
+  border-inline:1px solid #fff8d9;box-shadow:0 0 7px #ffc548b0;
+  animation:sight 1.15s ease-in-out infinite alternate
+}
+#table .hp-track .projection.restore{
+  background:repeating-linear-gradient(-52deg,#c1ffca 0 3px,#3ab982 3px 6px);
+  box-shadow:0 0 7px #45e1a1
+}
+@keyframes sight{to{opacity:.67}}
+#table .projection i{position:absolute;inset-block:-1px;border-left:2px solid #562c0d}
+#table .hp .future{color:#ffda83;margin-inline:.15em}
+#table .hp .future.restore{color:#8affc6}
+#table .hp:has(.future) small,#table .nameplate:has(.future) .opcards{display:none}
+#table .ap-orb.spending{border-color:#fff4ae;background:#eca33e;box-shadow:0 0 6px #ffbc47, inset 0 1px 3px #fff8d5}
+#table .fighter .forecast.beneficial{background:linear-gradient(130deg,#103c35,#0b2922);color:#c5ffdb;border-color:#7befab}
+#table .fighter .forecast small{
+  position:absolute;top:calc(100% + 3px);left:50%;translate:-50%;
+  padding:.16em .45em;border-radius:4px;color:#ffe9ac;background:#221b19ed;
+  font:600 max(12px,.78em)/1.25 var(--sans);pointer-events:none
+}
+#table .fighter .chainTarget{
+  color:#fff2d6;background:linear-gradient(130deg,#742816,#361914 70%);
+  box-shadow:inset 0 0 0 2px #481b15,0 3px 14px #17100cd6;gap:.38em
+}
+#table .chainTarget b{font-size:.87em;color:#ffdb91;padding-left:.56em;border-left:1px solid #f7d49c85}
+#table:has(+ #dragLayer:not([hidden])) .forecast{visibility:hidden}
+#table #lessons .trySquad{color:#ffe2a0;border-left:1px solid #ffe2a05e}
+#table #middle .turnBox .onDeck{
+  display:inline-flex;align-items:center;color:#f9eee0;font:500 1em var(--sans);gap:.4em
+}
+#table #middle .onDeck:before{content:"›";color:#c0ab86;font-size:1.3em;padding-right:.2em}
+#table #middle .onDeck i{width:.46em;height:.46em;rotate:45deg;background:#65e7bf;box-shadow:0 0 .4em #69edac7a}
+#table #middle .onDeck.enemy i{background:#ff8b7c;box-shadow:0 0 .4em #ff685c6e}
+#table #middle .turnReview{
+  display:flex;align-items:center;gap:.38em;pointer-events:auto;padding:.32em .7em;
+  border-radius:.4em;background:#efc67320;border:1px solid #efc67385;
+  color:#ffe2ab;font:600 1em/1.15 var(--sans)
+}
+#table #middle .turnReview:hover{background:#7c5224;color:white}
+#table .waitingActor{display:block;line-height:1.1;white-space:nowrap;font:600 clamp(13px,1.1vw,18px) var(--serif)}
+#table .waitingActor small{display:block;margin-top:.12em;font:.79em var(--sans);color:#ffdfb1}
+#table .end:disabled:has(.waitingActor){opacity:1;filter:none;background:linear-gradient(#203240,#0c1c2b);border-color:#91795a;padding:.46em 1em;color:#ffecd0}
+#table #hand .card.dealt:not(:hover):not(:focus-visible) img{animation:dealInk .65s cubic-bezier(.17,.75,.2,1) var(--deal) backwards}
+#table #hand .card.dealt:after{
+  content:"";position:absolute;inset:0;border-radius:inherit;border:2px solid #ffda81;pointer-events:none;
+  animation:inkGleam 1.55s ease-out var(--deal) both
+}
+#table.playing:not(.landed) #hand .card.dealt{visibility:hidden}
+#table.playing:not(.landed) #hand .card.dealt img,#table.playing:not(.landed) #hand .card.dealt:after{animation-play-state:paused}
+@keyframes dealInk {
+  from{opacity:0;scale:.78;translate:0 18%;rotate:-7deg}
+  70%{opacity:1;scale:1.05;translate:0 -3%;rotate:1deg}
+}
+@keyframes inkGleam {
+  0%{opacity:0}
+  24%,55%{opacity:1;box-shadow:inset 0 0 1.1em #ffc95788,0 0 .7em #ffc957bb}
+  100%{opacity:0}
+}
+#modal .reportTabs{position:sticky;top:0;z-index:3;padding:.25em 0 .52em;background:linear-gradient(180deg,#f6e9ce 80%,transparent)}
+#modal .battleReport{padding:0;margin:.4em 0 0;list-style:none}
+#modal .battleReport h4{font:700 1em var(--serif);letter-spacing:.08em;color:#674529;margin:.8em 0 .25em}
+#modal .reportMove{
+  display:grid;grid-template-columns:3.2em 1fr auto;align-items:center;
+  gap:.78em;padding:.73em .8em;border-bottom:1px solid #a78b623d;
+  border-left:3px solid #27856a;background:#fff9e63b;
+  font:500 1em/1.55 var(--sans);color:#583e28
+}
+#modal .reportMove.foe{border-left-color:#a53929}
+#modal .reportMove img{width:100%;mix-blend-mode:multiply}
+#modal .reportMove i{font:700 1.9em var(--serif);color:#78381d;text-align:center}
+#modal .reportMove strong{font:700 1.17em var(--serif);color:#271e19;margin-right:.45em}
+#modal .reportMove small{display:block;font-weight:700;color:#206354}
+#modal .reportMove.foe small{color:#94291a}
+#modal .reportMove em{display:block;font:600 .9em var(--sans);color:#543978}
+#modal .hpChange span {display:block;white-space:nowrap;font-weight:500;font-variant-numeric:tabular-nums}
+#modal .hpChange .heal b{color:#075d39}
+#modal .hpChange .hurt b{color:#9f2316}
+#modal .entry[data-act="lesson:squad"]{background:linear-gradient(130deg,#f7d78d69,#fff6ca77);border-color:#b58642}
+@media (orientation:landscape) and (min-width:960px) and (min-height:560px){
+  #table #middle .turnBox:has(.onDeck){padding:.38em 2.85em;gap:.76em}
+  #table #middle .coach.general:not(:empty){display:block}
+  #table.squad .fighter .forecast{font-size:clamp(13px,min(1.17vw,2.1vh),21px)}
+  #table.squad .fighter .chainTarget{padding:.42em .7em}
+  #table.squad .fighter .chainTarget svg{display:none}
+  #table.squad .fighter .nameplate:has(.future) .side{display:none}
+  #table.squad .fighter .stats:has(.future){width:min(93%,38vh)}
+  #table .fighter .forecast:has(small){top:14.6%}
+  #table .fighter:has(.forecast small):not(.active) .stance{scale:.76}
+}
+@media (orientation:portrait),(max-width:959px),(max-height:559px){
+  #table #middle .turnBox .onDeck,#table #lessons .trySquad,#table .chainTarget svg{display:none}
+  #table #middle .turnReview{font-size:12px;margin-left:6px}
+  #table .fighter .forecast{font-size:12px;padding:3px 5px}
+  #table .fighter .chainTarget{flex-direction:column;gap:1px}
+  #table .chainTarget b{border:none;padding:0}
+  #table .fighter .forecast small{font-size:11px}
+  #table .fighter .hp:has(.future) .icon,#table .fighter .nameplate:has(.future) .side{display:none}
+  #table.squad .hp:has(.future) .hp-shield-num{display:none}
+  #table .fighter .hp .future{font-size:12px}
+  #table .waitingActor small{display:none}
+  #table .end:disabled:has(.waitingActor){padding:.5em}
+  #modal .reportMove{font-size:13px;grid-template-columns:2.6em 1fr;padding:.47em .51em;gap:.3em .68em}
+  #modal .reportMove .hpChange{grid-column:2}
+}
+@media (prefers-reduced-motion:reduce){
+  #table .hp-track .projection{animation:none}
+}
+
+/* A brief, illustrated wind-up on the same clock as the impact. */
+#merge{
+  --element:#ffad4c;--paper:clamp(57px,min(6.1vw,10.8vh),120px);
+  position:absolute;top:22%;left:50%;translate:-50% -50%;z-index:7;pointer-events:none;
+  display:grid;place-items:center;width:var(--paper)
+}
+#merge:empty{display:none}
+#merge[data-element="beast"]{--element:#b7ff87}
+#merge[data-element="shock"],#merge[data-element="mech"]{--element:#72eeff}
+#merge .ingredient{
+  position:relative;grid-area:1 / 1;opacity:0;isolation:isolate;
+  width:var(--paper);aspect-ratio:.74;
+  display:flex;align-items:center;justify-content:center;flex-direction:column;
+  border-radius:7%;padding:.32em;gap:.19em;
+  background:repeating-linear-gradient(155deg,#f4d4a236 0 2px,transparent 2px 4px),radial-gradient(ellipse at center,#fffce6 35%,#f3daa4 75%,#c5a175);
+  border:1px solid #ffe8b4;box-shadow:0 0 0 2px #684829,inset 0 0 0 2px #a37e46,0 8px 16px #060912c4,0 0 20px -5px var(--element)
+}
+#merge .ingredient:before{content:"";position:absolute;inset:4%;border:1px solid #83531699;border-radius:4%;pointer-events:none}
+#merge .ingredient img{object-fit:contain;width:92%;height:69%;mix-blend-mode:multiply}
+#merge .ingredient b{font:800 calc(var(--paper)*.203)/1.2 var(--serif);color:#39170c;white-space:nowrap}
+#merge .ingredient b.long{font-size:calc(var(--paper)*.146)}
+#merge em{position:absolute;bottom:103%;font:700 calc(var(--paper)*.176)/1.4 var(--sans);padding:0 .44em;white-space:nowrap;color:#d9f9ff;background:#0b2f40;border:1px solid var(--element);border-radius:4px}
+#merge .clasp{grid-area:1 / 1;z-index:1;width:29%;aspect-ratio:1;background:#fff;box-shadow:0 0 12px var(--element);clip-path:polygon(0 52%,38% 39%,51% 0,61% 38%,100% 48%,62% 60%,50% 100%,40% 61%);opacity:0}
+#table.playing .fighter.assisting:not(.fallen) .figure{opacity:1;filter:drop-shadow(0 0 8px #97edff) brightness(1.06)}
+#table.playing .fighter.assisting:not(.fallen) .pedestal{border-color:#9ffaff;box-shadow:0 0 15px #5ee6ff}
+#table #middle .turnBox .onDeck.enemy{background:none}
+#table.playing #lessons {visibility:hidden}
+@media (orientation:portrait),(max-width:959px),(max-height:559px) {
+  #table:has(.forecast) #lessons{visibility:hidden}
+  #table.squad .fighter:not(.active) .forecast{top:0}
+  #table.squad .fighter .chainTarget{min-height:27px;padding:3px 9px}
+  #table.squad .fighter .chainTarget b{font-size:12px}
+  #table.squad .fighter .chainTarget>span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  #table.squad .fighter .forecast small{white-space:normal;width:max-content;max-width:43vw}
+  #table.squad .fighter:has(.forecast):not(.active) .stance{scale:.85}
+  #table.squad #merge{top:44%;--paper:clamp(40px,6.8svh,62px)}
+  #table.squad #merge .ingredient{padding:.17em}
+  #table.squad #merge .ingredient b{font-size:11px}
+  #table .fighter .forecast:has(small){font-size:11px}
+}
+@media (orientation:landscape) and (min-width:960px) and (min-height:560px) {
+  #table.squad #p1.fighter .hit{left:auto;right:2%}
+  #table.squad #p2.fighter .hit{right:auto;left:2%}
+  #table.squad #legend{top:10%}
+}

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Realms } from '../src/data.js'
-import { DuelV2 } from '../src/engine.js'
+import { DuelV2, cardDef } from '../src/engine.js'
 import { lessons, practice, statuses } from '../src/guide.js'
 
 test('每个练习场都能直接出指定的第一张牌，牌序稳定', () => {
@@ -16,11 +16,11 @@ test('每个练习场都能直接出指定的第一张牌，牌序稳定', () =>
 test('陨星练习下回合命中，雾隐练习的酸雨实际会冲走武器', () => {
   const g = practice('meteor')
   assert.equal(play(g, '行星撞地球', 1).charging, true)
-  assert.equal(g.players[1].hp, 40)
+  assert.equal(g.players[1].hp, 400)
   g.end()
   for (let i=0; i<10 && g.active === 1; i++) g.aiStep()
   assert.ok(g.pulses.some(ev => ev.landed && ev.card === '行星撞地球'))
-  assert.ok(g.players[1].hp < 40)
+  assert.ok(g.players[1].hp < 400)
   const mist = practice('mist')
   assert.equal(mist.players[1].gear.weapon.name, '长矛')
   play(mist, '酸雨')
@@ -47,7 +47,7 @@ test('火和爆前后顺序都可以，标记一次有效，只能对同一人�
     const expected = g.previewDamage(piece, null, g.current, g.players[1])
     const ev = play(g, pair[1], 1)
     assert.equal(ev.damage, expected)
-    assert.equal(ev.combos[0].bonus, 3)
+    assert.equal(ev.combos[0].bonus, 30)
     assert.equal(play(g,pair[0],1).combos.length, 0)
   }
 })
@@ -72,25 +72,34 @@ test('一起打按段扣费，支持存档恢复，换回合清空兽潮', () =>
   assert.deepEqual(option.pieces.map(x => x.name), ['鲨鱼','毛毛虫','野猪'])
   const ids = option.pieces.map(x => x.uid)
   assert.equal(g.startCombo([ids[0],ids[0]],1),null)
-  assert.equal(g.startCombo(ids,1).damage,3)
+  const first=g.startCombo(ids,1)
+  assert.equal(first.damage,30)
+  assert.deepEqual(first.chain,{index:1,count:3,loss:30,key:'beast'})
   g = DuelV2.restore(JSON.parse(JSON.stringify(g)))
-  assert.equal(g.nextCombo().damage,3)
-  assert.equal(g.nextCombo().damage,6)
+  const second=g.nextCombo(), third=g.nextCombo()
+  assert.equal(second.damage,30)
+  assert.equal(second.chain.loss,60)
+  assert.equal(third.damage,60)
+  assert.deepEqual(third.chain,{index:3,count:3,loss:120,key:'beast'})
   assert.equal(g.current.ap,2)
-  assert.equal(g.players[1].hp,28)
+  assert.equal(g.players[1].hp,280)
   g.end(); g.end()
   assert.equal(g.current.beastsPlayed,0)
 })
 
 test('目标离场不浪费手牌，圣人反击后可以继续', () => {
   const g = battle('鲨鱼 毛毛虫 野猪','forest',[5,15,25,9])
-  g.players[1].hp = 3
+  g.players[1].hp = 30
   g.players[1].hand = [{ name:'菜刀',uid:g.uid++ }]
   const ids = g.current.hand.map(x=>x.uid)
   assert.equal(g.startCombo(ids,1), null)
   assert.equal(g.phase,'counter')
-  assert.equal(g.counter(g.players[1].hand[0].uid).reduced,1)
-  assert.equal(g.nextCombo().damage,3)
+  const response=g.counter(g.players[1].hand[0].uid)
+  assert.equal(response.reduced,10)
+  assert.equal(response.chain.loss,20)
+  const hit=g.nextCombo()
+  assert.equal(hit.damage,30)
+  assert.equal(hit.chain.loss,50)
   assert.equal(g.nextCombo(), null)
   assert.equal(g.current.hand[0].name,'野猪')
 })
@@ -100,9 +109,9 @@ test('机械超频对应两件机械，首攻加伤与预览一致，装备被�
   assert.equal(play(g,'机械臂').overclock, undefined)
   assert.deepEqual(play(g,'CPU').overclock, ['机械臂','CPU'])
   const expected = g.previewDamage(g.current.hand[0])
-  assert.equal(expected,5)
+  assert.equal(expected,50)
   assert.equal(play(g,'炸弹').damage,expected)
-  assert.equal(play(g,'炸弹').damage,3)
+  assert.equal(play(g,'炸弹').damage,30)
   g.end(); g.end()
   assert.equal(g.current.ap,4)
   g.remove(g.current, 'arm')
@@ -115,13 +124,13 @@ test('水电穿防与下回合少墨，抵消流血时青霉素不溢出', () =>
   play(g,'食人鱼')
   const shock = play(g,'光线')
   assert.equal(shock.piercing,true)
-  assert.equal(shock.combos[0].bonus,3)
+  assert.equal(shock.combos[0].bonus,30)
   g.end()
   assert.equal(g.current.ap,2)
   const t = practice('tick')
   play(t,'青霉素')
   t.end(); t.end()
-  assert.equal(t.current.hp,14)
+  assert.equal(t.current.hp,140)
   assert.equal(t.current.effects.流血,2)
   assert.match(t.pulses.at(-1).result,/正好抵消/)
   assert.ok(statuses(t,t.current,true).some(x => x.key==='regen'))
@@ -134,7 +143,7 @@ test('暗置反制只在触发时公开。暗置屏障离场只弃一次', () =>
   g.end()
   const ev = g.aiStep()
   assert.equal(ev.trap,'拦截导弹')
-  assert.equal(g.current.hp,35)
+  assert.equal(g.current.hp,350)
   const t = battle('水屏障')
   const uid = t.current.hand[0].uid
   t.setTrap(uid)
@@ -152,9 +161,9 @@ test('暗置反制只在触发时公开。暗置屏障离场只弃一次', () =>
 test('空间切换显示阵营，轮末灼烧只结算一次', () => {
   const g = practice('realm')
   assert.equal(play(g,'空间转换').realm,'abyss')
-  assert.equal(g.fieldBonus(),1)
+  assert.equal(g.fieldBonus(),10)
   g.end(); g.end()
-  assert.equal(g.current.hp,15)
+  assert.equal(g.current.hp,150)
   assert.equal(g.pulses.at(-1).realm,'abyss')
   assert.equal(play(g,'飞船').realm,'sea')
   assert.equal(g.fieldBonus(),0)
@@ -167,8 +176,8 @@ test('科技卡按实际牌效结算，攻击囚笼不触发兽潮', () => {
   const ev = g.play(g.current.hand[0].uid,'燃烧弹',1)
   assert.equal(initial, g.current.ap)
   assert.equal(ev.card,'燃烧弹')
-  assert.equal(play(g,'炸弹').damage,6)
-  g.current.cage = 3
+  assert.equal(play(g,'炸弹').damage,60)
+  g.current.cage = 30
   assert.equal(play(g,'鲨鱼').slot,'cage')
   assert.equal(g.current.cage,0)
   assert.equal(g.current.beastsPlayed,0)
@@ -177,14 +186,14 @@ test('科技卡按实际牌效结算，攻击囚笼不触发兽潮', () => {
 test('流血濒死获救后蓄力按时命中，只摸一次牌', () => {
   const g = battle('草莓')
   const p = g.current
-  p.hp = 1
+  p.hp = 10
   p.effects.流血 = 1
-  p.charging = { card:'行星撞地球', from:'行星撞地球', target:1, damage:7 }
+  p.charging = { card:'行星撞地球', from:'行星撞地球', target:1, damage:70 }
   g.begin()
   assert.equal(g.phase, 'rescue')
   g.saveLife(p.hand[0].uid, '草莓')
   assert.equal(g.phase, 'play')
-  assert.equal(g.players[1].hp, 11)
+  assert.equal(g.players[1].hp, 110)
   assert.equal(p.hand.length, 3)
   assert.equal(g.pulses.at(-1).landed, true)
 })
@@ -212,7 +221,7 @@ test('拖向武器只拆目标格，失效的装备目标不改打角色、不�
   const [p,first,ally,second] = g.players
   for (const q of [first,ally,second]) {
     q.gear.weapon = {name:'长矛',uid:g.uid++}
-    q.gear.shield = {name:'护盾',uid:g.uid++,hp:3}
+    q.gear.shield = {name:'护盾',uid:g.uid++,hp:30}
   }
   const hp = second.hp
   const [axe,bomb,cleaver] = p.hand
@@ -220,14 +229,14 @@ test('拖向武器只拆目标格，失效的装备目标不改打角色、不�
   assert.equal(g.play(axe.uid,null,3,'weapon').removed,'长矛')
   assert.equal(second.hp,hp)
   assert.equal(second.gear.weapon,undefined)
-  assert.equal(second.gear.shield.hp,3)
+  assert.equal(second.gear.shield.hp,30)
   assert.equal(first.gear.weapon.name,'长矛')
   const ap = p.ap
   assert.equal(g.play(bomb.uid,null,3,'weapon'),null)
   assert.equal(p.ap,ap)
   assert.equal(g.play(cleaver.uid,null,3,'shield').blocked,true)
-  assert.equal(second.gear.shield.hp,2)
-  assert.equal(g.play(bomb.uid,null,3,'').after[3],hp-1)
+  assert.equal(second.gear.shield.hp,20)
+  assert.equal(g.play(bomb.uid,null,3,'').after[3],hp-10)
 })
 
 test('燃纸公开牌名，每回合只消耗一张，回合交接后重置', () => {
@@ -235,7 +244,7 @@ test('燃纸公开牌名，每回合只消耗一张，回合交接后重置', ()
   const p = g.current, [first,second] = p.hand
   assert.equal(g.burnCard(first.uid).burned,first.name)
   assert.equal(p.ap,6)
-  assert.equal(p.guard,1)
+  assert.equal(p.guard,10)
   assert.equal(g.burnCard(second.uid),null)
   assert.ok(p.hand.includes(second))
   g.end();g.end()
@@ -273,6 +282,63 @@ test('蝗灾和细菌施放时没有治疗，后续结算保留来源和时长',
   g.end()
   const tick = g.pulses.at(-1)
   assert.deepEqual(tick.tickCards,['蝗灾','细菌'])
-  assert.equal(tick.after[1]-tick.before[1],-2)
+  assert.equal(tick.after[1]-tick.before[1],-20)
   assert.equal(g.current.effects.蝗灾,2)
+})
+
+test('金刚神 200 生命，选牌预估、穿盾、抵挡、反甲与治疗使用相同的十倍单位', () => {
+  const g = battle('龙卷风 草莓', 'stage', [5,13])
+  const [p,q] = g.players
+  assert.deepEqual([p.hp,q.hp,q.max], [160,200,200])
+  q.gear.shield = { name:'护盾', hp:30, uid:g.uid++ }
+  q.guard = 10
+  const plan = g.attackPlan(p.hand[0], null, p, q)
+  assert.equal(plan.damage,50)
+  assert.deepEqual(g.defensePlan(q,plan), {armorSpent:30,guardSpent:10,loss:10,prevented:40})
+  assert.equal(g.defensePlan(q,{...plan,piercing:true}).loss,50)
+  assert.deepEqual([q.gear.shield.hp,q.guard], [30,10])
+  const event = play(g,'龙卷风',1)
+  assert.deepEqual([event.prevented, q.hp, p.hp, q.guard], [40,190,145,0])
+  p.hp = 125
+  play(g,'草莓')
+  assert.equal(p.hp,145)
+})
+
+test('武器与强化数值放大，墨力消耗、额外摸牌和屏障次数不放大', () => {
+  const g = battle('长矛 水屏障 再摸两张')
+  const p = g.current
+  assert.equal(cardDef({name:'护盾',upgrade:'sharp'}).value,50)
+  play(g,'长矛')
+  assert.deepEqual([g.bonus(p),p.ap], [10,14])
+  play(g,'水屏障')
+  assert.deepEqual([p.gear.shield.hp,p.gear.shield.uses,p.ap], [30,3,13])
+  play(g,'再摸两张')
+  assert.equal(p.hand.length,2)
+})
+
+test('旧对局只换算一次，保留存档的回合数、负血、待结算伤害和装备次数', () => {
+  const data = JSON.parse(JSON.stringify(battle('菜刀','stage',[13,23])))
+  data.version = 20
+  const [p,q] = data.players
+  Object.assign(p,{hp:22,max:22,guard:3,cage:0})
+  p.gear.shield = {name:'水屏障',hp:3,uses:2}
+  Object.assign(q,{hp:-1.5,max:16,guard:0,cage:3})
+  data.pending = {damage:5.8, before:[22,4.3], combos:[{bonus:3}]}
+  const g = DuelV2.restore(data)
+  assert.deepEqual([g.current.hp,g.current.max,g.current.guard,g.players[1].hp,g.players[1].cage],[200,200,30,-15,30])
+  assert.deepEqual(g.current.gear.shield, {name:'水屏障',hp:30,uses:2})
+  assert.deepEqual(g.pending, {damage:58, before:[220,43], combos:[{bonus:30}]})
+  const next = DuelV2.restore(JSON.parse(JSON.stringify(g)))
+  assert.equal(next.current.max,200)
+  assert.equal(next.round,data.round)
+  assert.equal(next.pending.damage,58)
+})
+
+test('流血播报取实际剩余时长，仙人掌为两回合，屠夫冷兵器为三回合', () => {
+  const g = battle('仙人掌 菜刀 仙人掌', 'sea', [25,5])
+  for (const [name, turns] of [['仙人掌',2],['菜刀',3],['仙人掌',3]]) {
+    const event = play(g,name,1)
+    assert.equal(event.bleedTurns,turns)
+    assert.equal(event.bleedTurns,g.players[1].effects.流血)
+  }
 })

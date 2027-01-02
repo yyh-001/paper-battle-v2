@@ -1,5 +1,6 @@
 /* 纸上风云 Web Audio 音乐与音效系统（读取提取后的 assets/audio/*.mp3） */
 import { Demo } from './data.js'
+import { createAnnouncer } from './announcer.js'
 
 export const cues = [
   { name:'club', color:'#a62e1c', duration:1540, impact:.635 },
@@ -36,7 +37,7 @@ for (const c of Object.values(Demo.cards)) {
   if (c.art < 0 || cues[c.art]) continue
   const attack = c.type === '攻击'
   const heal = c.type === '补血' || ['medics', 'regen'].includes(c.kind)
-  const sound = attack ? (c.family === '生物' ? 'worm' : c.family === '冷兵器' ? 'axe' : c.value >= 5 ? 'meteor' : 'bolt') :
+  const sound = attack ? (c.family === '生物' ? 'worm' : c.family === '冷兵器' ? 'axe' : c.value >= 50 ? 'meteor' : 'bolt') :
     heal ? 'water' : c.slot ? 'shield' : c.kind === 'acid' ? 'splash' : 'shift'
   cues[c.art] = {
     name: 'art' + c.art, attack, heal, sound,
@@ -50,6 +51,7 @@ export function createBattleAudio() {
   const stems = new Map()
   const playing = new Set()
   let ctx, musicBus, fxBus
+  const announcer = createAnnouncer()
   let requested = ''
   let sound = false
   let volume = .34
@@ -117,6 +119,7 @@ export function createBattleAudio() {
 
   function stopCue() {
     revision++
+    announcer.cancel()
     if (!ctx) return
     musicBus.gain.cancelScheduledValues(ctx.currentTime)
     musicBus.gain.setTargetAtTime(volume, ctx.currentTime, .1)
@@ -126,6 +129,7 @@ export function createBattleAudio() {
 
   function update(prefs, stage) {
     sound = prefs.sound
+    announcer.enabled(sound && prefs.voice)
     const before = volume
     volume = (prefs.musicLevel ?? 38) / 100
     if (!ctx) return
@@ -139,16 +143,28 @@ export function createBattleAudio() {
     switchScore(prefs.music ? stage : '')
   }
 
-  async function cue(cueObj, barrier, side) {
+  async function cue(cueObj, ev, side) {
     if (!ctx || !sound || document.hidden) return
     const generation = ++revision
+    const barrier = ev.barrier
+    const speaking = announcer.play(ev,ctx,decode,cueObj.duration*cueObj.impact)
     const start = ctx.currentTime
-    const layers = [[cueObj.sound || cueObj.name, 0, 1, fxBus]]
-    if (barrier) layers.push([barrier === '水屏障' ? 'splash' : 'guard', cueObj.duration * cueObj.impact / 1000, .68, fxBus])
+    const contact = cueObj.duration * cueObj.impact / 1000
+    const launched = !ev.charging && !ev.negated && !ev.tick
+    const explosive = launched && ['炸弹','手榴弹','水雷'].includes(ev.card)
+    const flask = launched && ev.card === '燃烧弹'
+    const sample = explosive ? 'meteor' : flask ? 'flame' : cueObj.sound || cueObj.name
+    // Align the loud transient in the recording with the visible impact.
+    const peak = explosive ? 1.50 : flask ? .60 : sample === 'bolt' ? .44 : 0
+    const layers = ev.tick ? [] : [[sample, peak ? Math.max(0,contact-peak) : 0, speaking ? .53 : .9, fxBus, Math.max(0,peak-contact)]]
+    if (barrier) layers.push([barrier === '水屏障' ? 'splash' : 'guard', contact, speaking ? .44 : .68, fxBus])
+    if (launched && barrier !== '水屏障' && (ev.card === '水雷' || ev.combos?.some(c=>c.key==='shock'))) {
+      layers.push(['splash', Math.max(0,contact-.2), speaking ? .36 : .56, fxBus])
+    }
     musicBus.gain.cancelScheduledValues(start)
-    musicBus.gain.setTargetAtTime(volume * .56, start, .055)
+    musicBus.gain.setTargetAtTime(volume * (speaking ? .30 : .56), start, .045)
     musicBus.gain.setTargetAtTime(volume, start + cueObj.duration / 1000, .28)
-    await Promise.all(layers.map(async ([name, delay, level, bus]) => {
+    await Promise.all(layers.map(async ([name, delay, level, bus, offset=0]) => {
       const buffer = await decode(name)
       if (!buffer || revision !== generation) return
       const source = ctx.createBufferSource()
@@ -163,7 +179,7 @@ export function createBattleAudio() {
       } else gain.connect(bus)
       source.onended = () => playing.delete(source)
       playing.add(source)
-      source.start(Math.max(ctx.currentTime, start + delay))
+      source.start(Math.max(ctx.currentTime, start + delay), offset)
     }))
   }
 
