@@ -33,6 +33,9 @@ export function cardDef(piece) {
   if (piece.upgrade === 'sharp' && copy.value != null) copy.value += copy.kind === 'draw' ? 2 : 20
   if (piece.upgrade === 'light') copy.cost = Math.max(0, (copy.cost || 0) - 1)
   if (piece.upgrade === 'shock' && !copy.tags.includes('电')) copy.tags.push('电')
+  if (piece.upgrade === 'flame' && !copy.tags.includes('火')) copy.tags.push('火')
+  if (piece.upgrade === 'blast' && !copy.tags.includes('爆')) copy.tags.push('爆')
+  if (piece.upgrade === 'pierce') copy.pierce = true
   return copy
 }
 
@@ -779,6 +782,18 @@ export class DuelV2 {
     return ''
   }
 
+  hasShield(q) {
+    return !!q.gear.shield || (q.guard || 0) > 0
+  }
+
+  canTargetGear(p, q, c, slot) {
+    if (slot === 'shield') return true
+    if (!this.hasShield(q)) return true
+    const tags = c.tags || []
+    const shockPierce = tags.includes('电') && (!!q.marks?.wet || this.hasRelic('mjolnir', p))
+    return !!p.gear.mortar || c.kind === 'pierce' || !!c.pierce || shockPierce
+  }
+
   targets(c) {
     const p = this.current
     const options = []
@@ -789,7 +804,11 @@ export class DuelV2 {
         for (const q of this.enemies) {
           if (q.hidden || q.smoke != null) continue
           add(q)
-          if (c.kind !== 'box' && !c.charge) for (const slot of Object.keys(q.gear)) add(q, slot)
+          if (c.kind !== 'box' && !c.charge) {
+            for (const slot of Object.keys(q.gear)) {
+              if (this.canTargetGear(p, q, c, slot)) add(q, slot)
+            }
+          }
         }
         if (c.kind === 'box') add(p)
       }

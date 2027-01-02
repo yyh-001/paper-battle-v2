@@ -859,14 +859,83 @@ function openExpeditionPanel() {
     return
   }
 
+  if (expedition.status === 'relic_pick') {
+    const r = Records.characters[expedition.heroId - 1]
+    const choices = (expedition.starterRelicChoices || []).map(id => {
+      const rel = Relics.find(x => x.id === id)
+      return rel ? `<div class="camp-box">
+        <h3>${rel.icon} ${rel.name}</h3>
+        <p>${rel.desc}</p>
+        ${action('expPickRelic:' + rel.id, '以此开局', '', 'brush')}
+      </div>` : ''
+    }).join('')
+    panel(`🎁 开局遗物三选一 · ${r.name}`, `<p>挑选 1 件初始遗物，确立本局的流派方向：</p><div class="camp-choices">${choices}</div>`, true, true)
+    return
+  }
+
+  if (expedition.status === 'branch') {
+    const node = expedition.currentNode
+    const choices = (node.choices || []).map((ch, idx) => {
+      const iconStr = ch.type === 'elite' ? '⚔️' : ch.type === 'workshop' ? '✒️' : '📜'
+      return `<div class="camp-box">
+        <h3>${iconStr} ${ch.title}</h3>
+        <p>${ch.desc}</p>
+        <p style="min-height:0;opacity:.75">场地：${realmOf(ch.scene).name}</p>
+        ${action('expBranch:' + idx, '走这条路 →', '', 'brush')}
+      </div>`
+    }).join('')
+    panel(`🧭 ${node.title} · 选择行进路线`, `<p>当前生命：<b>${expedition.hp} / ${expedition.maxHp}</b>　牌库：<b>${expedition.deck.length} 张</b></p><div class="camp-choices">${choices}</div>`, true, true)
+    return
+  }
+
+  if (expedition.status === 'workshop') {
+    if (expedition.workshopStep === 'remove' && expedition.pendingRemovals > 0) {
+      openCampRemoveMenu(true)
+      return
+    }
+    openCampUpgradeMenu(true)
+    return
+  }
+
+  if (expedition.status === 'event') {
+    if (expedition.pendingUpgrades > 0) { openCampUpgradeMenu(true); return }
+    if (expedition.pendingRemovals > 0) { openCampRemoveMenu(true); return }
+    const canRelic = Relics.some(x => !expedition.relics.includes(x.id))
+    const canDoublePen = expedition.deck.some(c => !c.upgrade)
+    panel('📜 秘境奇遇 · 手稿异闻', `
+      <p>你在泛黄的手稿夹缝中发现了三种禁术，选择其一：</p>
+      <div class="camp-choices">
+        <div class="camp-box">
+          <h3>🩸 血墨换宝</h3>
+          <p>消耗 30 点生命（最低留 10 血），立即获得 1 件随机遗物。</p>
+          ${action('expEvent:relic', '献血取宝', '', 'brush', canRelic ? '' : 'disabled')}
+        </div>
+        <div class="camp-box">
+          <h3>✒️ 双重红笔</h3>
+          <p>连续用红笔改写牌库中的 2 张卡牌，强行打通跨系连招！</p>
+          ${action('expEvent:double_pen', '连改两张', '', 'brush', canDoublePen ? '' : 'disabled')}
+        </div>
+        <div class="camp-box">
+          <h3>🔥 焚稿净心</h3>
+          <p>回复 30 点生命，并可从牌库中精简移除最多 2 张多余卡牌。</p>
+          ${action('expEvent:purge_heal', '回血删牌', '', 'brush')}
+        </div>
+      </div>`, true, true)
+    return
+  }
+
   if (expedition.status === 'reward') {
     const relicObj = expedition.rewardRelic ? Relics.find(r => r.id === expedition.rewardRelic) : null
     const relicHtml = relicObj ? `<div class="camp-box" style="margin-bottom:12px"><h3>🎁 精英掉落遗物：${relicObj.icon} ${relicObj.name}</h3><p style="min-height:0">${relicObj.desc}（领牌时自动收入囊中）</p></div>` : ''
+    const synSet = new Set(expedition.rewardSynergy || [])
     const picks = expedition.rewardCards.map(name => {
       const c = Demo.cards[name]
+      const tags = (c.tags || []).length ? ` [${c.tags.join('/')}]` : ''
+      const badge = synSet.has(name) ? '<span class="relic-pill" style="margin-bottom:4px;display:inline-block">✨ 契合构筑</span>' : ''
       return `<button class="reward-card" data-act="expPick:${name}">
         <img src="${imageFor('art' + c.art)}" alt="${name}">
-        <h4>${name} (${c.cost}墨)</h4>
+        ${badge}
+        <h4>${name} (${c.cost}墨)${tags}</h4>
         <p>${c.detail || c.desc}</p>
       </button>`
     }).join('')
@@ -876,17 +945,17 @@ function openExpeditionPanel() {
 
   if (expedition.status === 'camp') {
     const healAmt = Math.ceil(expedition.maxHp * 0.5)
-    panel('⛺ 笔墨营地 · 选择一项休整', `
+    panel(`⛺ ${expedition.currentNode?.title || '笔墨营地'} · 选择一项休整`, `
       <p>当前生命：<b>${expedition.hp} / ${expedition.maxHp}</b>　牌库：<b>${expedition.deck.length} 张</b></p>
       <div class="camp-choices">
         <div class="camp-box">
           <h3>🍵 营地休整</h3>
-          <p>恢复 ${healAmt} 点生命，以最佳状态迎接双雄合围与首领战。</p>
+          <p>恢复 ${healAmt} 点生命，以最佳状态迎接后续强敌。</p>
           ${action('campRest', '回复生命', '', 'brush')}
         </div>
         <div class="camp-box">
           <h3>✒️ 手稿红笔批注</h3>
-          <p>用红笔永久强化牌库中的一张卡牌（+20伤 / -1费 / 连发摸牌 / 附电感电等）！</p>
+          <p>用红笔永久改造一张卡牌（+20效 / -1费 / 连发摸牌 / 跨系附火·附爆·附电 / 穿盾）！</p>
           ${action('campUpgradeMenu', '选择卡牌改写', '', 'brush')}
         </div>
         <div class="camp-box">
@@ -898,23 +967,27 @@ function openExpeditionPanel() {
     return
   }
 
-  // 默认显示 5 关路线图
+  // 默认显示 7 关路线图
   const r = Records.characters[expedition.heroId - 1]
   const nodesHtml = expedition.nodes.map((n, idx) => {
     const cls = idx < expedition.stage ? 'done' : idx === expedition.stage ? 'current' : ''
-    const iconStr = n.type === 'boss' ? '👑' : n.type === 'camp' ? '⛺' : n.type === 'elite' ? '⚔️' : '🌲'
+    const iconStr = n.type === 'boss' ? '👑' : n.type === 'camp' ? '⛺' : n.type === 'elite' ? '⚔️' : n.type === 'branch' ? '🧭' : n.type === 'workshop' ? '✒️' : n.type === 'event' ? '📜' : '🌲'
     return `<div class="exp-node ${cls} ${n.type === 'boss' ? 'boss' : ''}">
       <div style="font-size:22px">${iconStr}</div>
       <h4>${n.title.split(' · ')[1] || n.title}</h4>
-      <small>${idx < expedition.stage ? '已通关' : idx === expedition.stage ? '当前关卡' : realmOf(n.scene).name}</small>
+      <small>${idx < expedition.stage ? '已通关' : idx === expedition.stage ? '当前关卡' : n.type === 'branch' ? '二选一路线' : realmOf(n.scene).name}</small>
     </div>`
   }).join('')
   const relicsHtml = expedition.relics.map(id => {
     const x = Relics.find(rr => rr.id === id)
     return x ? `<span class="relic-pill">${x.icon} ${x.name}：${x.desc}</span>` : ''
   }).join(' ')
+  const archTop = expedition.deckArchetypes().slice(0, 3).map(a => `${a.tag}(${a.count})`).join(' · ')
+  const penCount = expedition.deck.filter(c => c.upgrade).length
+  const buildBar = `<p style="margin:6px 0;font-size:13px;opacity:.88">🧭 构筑偏向：<b>${archTop || '均衡'}</b>　｜　✒️ 红笔改造：<b>${penCount} 张</b></p>`
   panel(`🗺️ 纸上远征 · ${r.name} (${expedition.hp}/${expedition.maxHp} 血)`,
     `<div class="exp-map">${nodesHtml}</div>
+     ${buildBar}
      <div style="margin:8px 0">${relicsHtml}</div>
      <div class="row between">
        ${action('viewDeck', `查看牌库 (${expedition.deck.length}张)`, '', 'pill')}
@@ -925,34 +998,46 @@ function openExpeditionPanel() {
      </div>`, true)
 }
 
-function openCampUpgradeMenu() {
+function openCampUpgradeMenu(lockedFlow = false) {
   const list = expedition.deck.map(item => {
     const c = Demo.cards[item.name]
     const upg = item.upgrade ? RedPenUpgrades.find(u => u.id === item.upgrade) : null
+    const tags = (c.tags || []).length ? ` [${c.tags.join('/')}]` : ''
     return action('campPickUpgCard:' + item.id,
-      `<img src="${imageFor('art' + c.art)}" alt=""><span><b>${c.name} ${upg ? '✒️' + upg.tag : ''}</b><small>${c.desc}</small></span>`,
+      `<img src="${imageFor('art' + c.art)}" alt=""><span><b>${c.name}${tags} ${upg ? '✒️' + upg.tag : ''}</b><small>${c.desc}</small></span>`,
       '', 'entry', item.upgrade ? 'disabled' : '')
   }).join('')
-  panel('✒️ 红笔批注 · 选择要改造的卡牌', `<p>挑选一张尚未批注的卡牌，赋予它专属电子词条：</p><div class="catalog transformations">${list}</div><div class="row center">${action('expedition', '返回营地', '', 'pill')}</div>`, true, true)
+  const remain = expedition.pendingUpgrades > 1 ? `（剩余可改 ${expedition.pendingUpgrades} 张）` : ''
+  const footer = lockedFlow
+    ? ''
+    : `<div class="row center">${action('expedition', '返回营地', '', 'pill')}</div>`
+  panel(`✒️ 红笔批注 · 选择要改造的卡牌${remain}`, `<p>挑选一张尚未批注的卡牌，赋予它专属红笔词条或跨系标签：</p><div class="catalog transformations">${list}</div>${footer}`, true, true)
 }
 
 function openCampUpgradeStamps(cardId) {
   campUpgradeTarget = cardId
   const item = expedition.deck.find(c => c.id === cardId)
-  const pool = RedPenUpgrades.slice().sort(() => Math.random() - .5).slice(0, 3)
+  const c = Demo.cards[item.name]
+  const eligible = RedPenUpgrades.filter(u => !u.attackOnly || isAttack(c))
+  const pool = eligible.slice().sort(() => Math.random() - .5).slice(0, 4)
   campUpgradeChoices = pool
   const btns = pool.map(u => `<div class="camp-box"><h3>✒️ ${u.label}</h3><p>${u.desc}</p>${action('campApplyUpg:' + u.id, '盖章生效', '', 'brush')}</div>`).join('')
   panel(`✒️ 为「${item.name}」选择红笔批注`, `<div class="camp-choices">${btns}</div>`, true, true)
 }
 
-function openCampRemoveMenu() {
+function openCampRemoveMenu(canSkip = false) {
   const list = expedition.deck.map(item => {
     const c = Demo.cards[item.name]
+    const upg = item.upgrade ? RedPenUpgrades.find(u => u.id === item.upgrade) : null
     return action('campApplyRemove:' + item.id,
-      `<img src="${imageFor('art' + c.art)}" alt=""><span><b>${c.name}</b><small>${c.desc}</small></span>`,
+      `<img src="${imageFor('art' + c.art)}" alt=""><span><b>${c.name} ${upg ? '✒️' + upg.tag : ''}</b><small>${c.desc}</small></span>`,
       '', 'entry')
   }).join('')
-  panel('🔥 精简牌库 · 选择移除 1 张卡牌', `<div class="catalog transformations">${list}</div><div class="row center">${action('expedition', '返回营地', '', 'pill')}</div>`, true, true)
+  const remain = expedition.pendingRemovals > 1 ? `（还可删 ${expedition.pendingRemovals} 张）` : ''
+  const footer = canSkip
+    ? `<div class="row center">${action('expSkipRemove', '跳过删牌，继续前进 →', '', 'pill')}</div>`
+    : `<div class="row center">${action('expedition', '返回营地', '', 'pill')}</div>`
+  panel(`🔥 精简牌库 · 选择移除卡牌${remain}`, `<div class="catalog transformations">${list}</div>${footer}`, true, true)
 }
 
 // === 通用弹窗 ===
@@ -1689,6 +1774,21 @@ function act(key) {
     case 'expStart':
       expedition = new Expedition(+b)
       openExpeditionPanel(); break
+    case 'expPickRelic':
+      expedition.pickStarterRelic(b)
+      openExpeditionPanel(); break
+    case 'expBranch': {
+      const nextDuel = expedition.chooseBranch(+b)
+      if (nextDuel) { game = nextDuel; battleAudio.stopCue(); commit() }
+      else openExpeditionPanel()
+      break
+    }
+    case 'expEvent':
+      expedition.chooseEvent(b)
+      openExpeditionPanel(); break
+    case 'expSkipRemove':
+      expedition.skipWorkshopRemove()
+      openExpeditionPanel(); break
     case 'expReset':
       Expedition.clear(); expedition = null
       openExpeditionPanel(); break
@@ -1879,7 +1979,7 @@ function openWelcomePanel() {
   const modes = [
     ['setup', '自由对战', '选角色 · 单挑或四人组队', 'peak'],
     ...(!netState.active ? [['lesson:squad','四人合战','练习 · 和幽冥王打配合','sea']] : []),
-    ['expedition', '单人远征', '五场冒险 · 一路收集新牌', 'forest'],
+    ['expedition', '单人远征', '七关构筑 · 红笔改卡与分岔路线', 'forest'],
     ...(!globalThis.paperAssets ? [['pvp', '好友联机', '邀请好友 · 在线单挑', 'orbit']] : []),
     ['practice', '连招练习场', '固定手牌 · 随时重试', 'abyss']
   ]

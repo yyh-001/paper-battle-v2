@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Realms } from '../src/data.js'
 import { DuelV2, cardDef } from '../src/engine.js'
+import { Expedition } from '../src/expedition.js'
 import { lessons, practice, statuses } from '../src/guide.js'
 
 test('每个练习场都能直接出指定的第一张牌，牌序稳定', () => {
@@ -216,27 +217,89 @@ test('500 局覆盖 10 个空间、单挑与四人组队，所有决策者有效
   } finally { Math.random = original }
 })
 
-test('拖向武器只拆目标格，失效的装备目标不改打角色、不扣费', () => {
-  const g = battle('斧头 炸弹 菜刀','sea',[34,23,5,9])
+test('有护盾时普通攻击不能绕盾拆武器，破盾或穿盾后可拆且失效目标不扣费', () => {
+  const g = battle('斧头 炸弹 菜刀 穿甲弹','sea',[34,23,5,9])
   const [p,first,ally,second] = g.players
+  p.ap = 8
   for (const q of [first,ally,second]) {
     q.gear.weapon = {name:'长矛',uid:g.uid++}
     q.gear.shield = {name:'护盾',uid:g.uid++,hp:30}
   }
   const hp = second.hp
-  const [axe,bomb,cleaver] = p.hand
+  const [axe,bomb,cleaver,apShell] = p.hand
+  // 不能拆队友装备，也不能在有护盾时用普通攻击绕盾拆敌方武器
   assert.equal(g.play(axe.uid,null,2,'weapon'),null)
-  assert.equal(g.play(axe.uid,null,3,'weapon').removed,'长矛')
+  assert.equal(g.play(axe.uid,null,3,'weapon'),null)
+  assert.equal(second.gear.weapon.name,'长矛')
+  // 穿盾牌可直接穿透护盾拆掉敌方武器，且保留其护盾
+  assert.equal(g.play(apShell.uid,null,3,'weapon').removed,'长矛')
   assert.equal(second.hp,hp)
   assert.equal(second.gear.weapon,undefined)
   assert.equal(second.gear.shield.hp,30)
   assert.equal(first.gear.weapon.name,'长矛')
+  // 失效的装备目标不改打角色、不扣费
   const ap = p.ap
   assert.equal(g.play(bomb.uid,null,3,'weapon'),null)
   assert.equal(p.ap,ap)
+  // 普通攻击仍可直接打护盾
   assert.equal(g.play(cleaver.uid,null,3,'shield').blocked,true)
   assert.equal(second.gear.shield.hp,20)
   assert.equal(g.play(bomb.uid,null,3,'').after[3],hp-10)
+  // 破盾后普通攻击可以直接拆武器
+  delete first.gear.shield
+  first.guard = 0
+  assert.equal(g.play(axe.uid,null,1,'weapon').removed,'长矛')
+  assert.equal(first.gear.weapon,undefined)
+})
+
+test('红笔跨系改卡可触发烈焰引爆与穿盾拆件，远征支持遗物三选一、定向发牌与分岔路线', () => {
+  // 红笔附火 + 红笔装药：把两张普通冷兵器改成火爆连招
+  const g = battle('菜刀 刺刀 斧头','stage',[3,13])
+  const [p,foe] = g.players
+  p.ap = 6
+  foe.gear.shield = {name:'护盾',uid:g.uid++,hp:30}
+  foe.gear.weapon = {name:'宇宙之刃',uid:g.uid++}
+  const [cleaver, dagger, axe] = p.hand
+  cleaver.upgrade = 'flame'
+  dagger.upgrade = 'blast'
+  axe.upgrade = 'pierce'
+  assert.ok(cardDef(cleaver).tags.includes('火'))
+  assert.ok(cardDef(dagger).tags.includes('爆'))
+  assert.equal(cardDef(axe).pierce,true)
+  // 红笔穿甲可直接穿透护盾拆掉宇宙之刃
+  assert.equal(g.play(axe.uid,null,1,'weapon').removed,'宇宙之刃')
+  // 红笔附火 + 红笔装药触发烈焰引爆 +30
+  g.play(cleaver.uid,null,1,'')
+  const blastEv = g.play(dagger.uid,null,1,'')
+  assert.ok(blastEv.combos.some(c => c.key === 'blast' && c.bonus === 30))
+
+  // 远征 7 关流程：开局遗物三选一、分岔选工坊（改卡+删牌）、流派定向发牌
+  const exp = new Expedition(23) // 魔神：火/爆初始牌组
+  assert.equal(exp.nodes.length, 7)
+  assert.equal(exp.status, 'relic_pick')
+  assert.equal(exp.starterRelicChoices.length, 3)
+  assert.equal(exp.pickStarterRelic(exp.starterRelicChoices[0]), true)
+  assert.equal(exp.status, 'map')
+  assert.equal(exp.relics.length, 1)
+
+  // 流派定向发牌至少提供 2 张契合流派的牌
+  exp.generateRewardCards()
+  assert.equal(exp.rewardCards.length, 3)
+  assert.ok(exp.rewardSynergy.length >= 2)
+
+  // 跳到第 2 关分岔路口并选择手稿工坊
+  exp.stage = 1
+  exp.startCurrentNode()
+  assert.equal(exp.status, 'branch')
+  exp.chooseBranch(1)
+  assert.equal(exp.status, 'workshop')
+  const startDeckLen = exp.deck.length
+  assert.equal(exp.campUpgrade(exp.deck[0].id, 'flame'), true)
+  assert.equal(exp.workshopStep, 'remove')
+  assert.equal(exp.campRemove(exp.deck[1].id), true)
+  assert.equal(exp.deck.length, startDeckLen - 1)
+  assert.equal(exp.stage, 2)
+  assert.equal(exp.status, 'map')
 })
 
 test('燃纸公开牌名，每回合只消耗一张，回合交接后重置', () => {

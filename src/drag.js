@@ -129,7 +129,8 @@ export function createCardDragSystem({ getGame, getMySeat = () => 0, selectedCom
       if (gear) {
         const target = drag.targets.find(t => gear.dataset.act === 'gear:' + t.side + '-' + t.slot)
         if (target) gear.classList.add('aimed')
-        return target || { invalid: true }
+        const [sideStr, slot] = (gear.dataset.act || '').replace('gear:', '').split('-')
+        return target || { invalid: true, side: Number(sideStr), slot }
       }
     }
     return drag.targets.find(t => (!t.slot || t.slot === 'cage') && hitBox(fighterElForSide(t.side),x,y,0))
@@ -199,7 +200,14 @@ export function createCardDragSystem({ getGame, getMySeat = () => 0, selectedCom
       if (reason) tip = reason + (canBurn ? ' · 可拖进左下方火炉' : '')
       else if (targeted) {
         const hit = aimedAt(x,y,c)
-        if (hit?.invalid) tip = drag.combo ? '连招请瞄准人物，拆装备需单独出牌' : '这张牌不能攻击该道具'
+        if (hit?.invalid) {
+          const targetPlayer = game.players[hit.side]
+          const shieldProtected = !drag.combo && targetPlayer && targetPlayer.team !== game.current.team &&
+            hit.slot && hit.slot !== 'shield' && game.hasShield(targetPlayer) && c.kind !== 'box' && !c.charge
+          tip = drag.combo ? '连招请瞄准人物，拆装备需单独出牌'
+            : shieldProtected ? '对方有护盾保护装备 · 需先破盾或用穿盾/酸雨/磁铁'
+            : '这张牌不能攻击该道具'
+        }
         else if (hit) {
           if (!hit.slot) fighterElForSide(hit.side).classList.add('drop-target-active')
           action = { type:'target', ...hit }

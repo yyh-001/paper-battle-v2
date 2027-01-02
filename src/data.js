@@ -189,14 +189,17 @@ export const Relics = [
   { id:'ironclad', name:'全面防御图', icon:'🛡️', desc:'每回合结束若还有未用完的墨力，每 1 点转化为 20 点护盾。' }
 ]
 
-// 红笔批注（肉鸽营地改造单张卡牌）
+// 红笔批注（肉鸽营地/工坊改造单张卡牌，支持跨系改卡）
 export const RedPenUpgrades = [
-  { id:'sharp',  label:'红笔·开光', tag:'+20伤', desc:'该牌伤害 +20' },
-  { id:'light',  label:'红笔·轻盈', tag:'-1费', desc:'该牌墨力消耗 -1（最低 0）' },
+  { id:'sharp',  label:'红笔·开光', tag:'+20效', desc:'攻击/护盾/回复数值 +20（摸牌 +2）' },
+  { id:'light',  label:'红笔·轻盈', tag:'-1费',  desc:'该牌墨力消耗 -1（最低 0）' },
   { id:'cycle',  label:'红笔·连发', tag:'摸1牌', desc:'打出后额外摸 1 张牌' },
-  { id:'venom',  label:'红笔·淬毒', tag:'流血', desc:'命中附加 3 回合流血' },
-  { id:'shock',  label:'红笔·感电', tag:'附电', desc:'赋予电属性，可触发水电感电' },
-  { id:'charge', label:'红笔·聚墨', tag:'+1墨', desc:'打出后回复 1 点墨力' }
+  { id:'charge', label:'红笔·聚墨', tag:'+1墨',  desc:'打出后回复 1 点墨力' },
+  { id:'venom',  label:'红笔·淬毒', tag:'流血',  desc:'命中附加 3 回合流血', attackOnly: true },
+  { id:'shock',  label:'红笔·感电', tag:'附电',  desc:'赋予「电」标签，可触发水电感应 +30 与穿盾', attackOnly: true },
+  { id:'flame',  label:'红笔·引火', tag:'附火',  desc:'赋予「火」标签，可与爆系触发烈焰引爆 +30', attackOnly: true },
+  { id:'blast',  label:'红笔·装药', tag:'附爆',  desc:'赋予「爆」标签，可与火系触发烈焰引爆 +30', attackOnly: true },
+  { id:'pierce', label:'红笔·穿甲', tag:'穿盾',  desc:'攻击无视防具护盾，并可穿盾直拆装备', attackOnly: true }
 ]
 
 // 肉鸽远征 Boss 配置

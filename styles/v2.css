@@ -284,15 +284,17 @@ nav button.pill.on {
 /* 肉鸽远征地图与奖励弹窗 */
 .exp-map {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  align-items: stretch;
   justify-content: space-between;
   gap: 8px;
-  padding: 18px 8px;
+  padding: 14px 4px;
   position: relative;
 }
 .exp-node {
-  flex: 1;
-  padding: 12px 8px;
+  flex: 1 1 92px;
+  min-width: 92px;
+  padding: 10px 6px;
   border-radius: 10px;
   border: 2px solid rgba(60, 42, 26, 0.25);
   background: rgba(255, 248, 232, 0.85);
