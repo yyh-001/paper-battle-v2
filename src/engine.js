@@ -63,6 +63,7 @@ function makePlayer(id, side, opts = {}) {
     firstZeroUsed: false,
     firstEffectUsed: false,
     firstCardUsed: false,
+    cardsPlayed: 0, nextAtkBonus: 0, nextFireBonus: 0,
     beastsPlayed: 0, beastNames: [],
     attacks: 0, cage: 0, sleep: false, hidden: false,
     smoke: null, smokePending: null,
@@ -143,8 +144,9 @@ export class DuelV2 {
     this.playerPile = []
     this.playerDiscard = []
 
-    // 公共牌堆（敌人或自由对战共用）
+    // 公共牌堆（敌人或自由对战共用，不包含英雄专属远征卡）
     for (const c of Object.values(Demo.cards)) {
+      if (c.hero) continue
       for (let n = 0; n < c.copies; n++) this.pile.push({ uid: this.uid++, name: c.name })
     }
     shuffle(this.pile)
@@ -255,6 +257,25 @@ export class DuelV2 {
     if (this.hasRelic('powder', p) && hot) dmg += 20
     if (powerOf(p) === 'hide' && p.hidden) dmg += 20
     if (powerOf(p) === 'bleed' && q?.effects.流血) dmg += 20
+    // 英雄专属构筑卡增伤与临时强化
+    if (p.nextAtkBonus) dmg += p.nextAtkBonus
+    if (hot && p.nextFireBonus) dmg += p.nextFireBonus
+    let perkPierce = false
+    if (c.perk === 'bodySlam') dmg += (p.gear.shield?.hp || 0) + (p.guard || 0)
+    else if (c.perk === 'perMech') dmg += this.mechCount(p) * 20
+    else if (c.perk === 'missingHp') dmg += Math.floor(Math.max(0, p.max - p.hp) / 30) * 10
+    else if (c.perk === 'ambush' && (p.hidden || (p.traps?.length || 0) > 0)) { dmg += 30; perkPierce = true }
+    else if (c.perk === 'perAtkHand') dmg += p.hand.filter(x => x !== piece && isAttack(cardDef(x))).length * 10
+    else if (c.perk === 'homeBonus' && this.field.team === p.team) dmg += 30
+    else if (c.perk === 'perCard') dmg += (p.cardsPlayed || 0) * 10
+    else if (c.perk === 'boostBonus' && p.boost) { dmg += 30; perkPierce = true }
+    else if ((c.perk === 'bleedPop' || c.perk === 'bleedHeal') && q?.effects?.流血) dmg += 20
+    else if (c.perk === 'perDebuff' && q) {
+      const debuffs = (q.seal ? 1 : 0) + (q.cage > 0 ? 1 : 0) +
+        Object.keys(q.effects || {}).length +
+        ['wet', 'burn', 'fuse', 'vuln'].filter(k => q.marks?.[k]).length
+      dmg += debuffs * 20
+    } else if (c.perk === 'thiefDraw' && (p.hand.length >= 5 || p.skillUsed)) dmg += 20
     if (powerOf(p) === 'free' && this.field.team !== null) dmg *= p.team === this.field.team ? 1.25 : 1.12
     if (powerOf(p) === 'force' && hot) dmg *= 1.2
     if (q?.marks.vuln) dmg *= tags.includes('冷') ? 1.4 : 1.25
@@ -278,7 +299,7 @@ export class DuelV2 {
     if (heroHit && trigger && q?.marks[trigger]) add('blast', [q.markCards?.[trigger], c.name].filter(Boolean), 1, trigger)
     const shock = heroHit && tags.includes('电') && (q?.marks.wet || powerOf(p) === 'alien' || this.hasRelic('mjolnir', p))
     if (shock) add('shock', [q?.marks.wet && q.markCards?.wet, c.name].filter(Boolean), 1, 'wet')
-    const piercing = !!(shock || (!slot && (p.gear.mortar || c.kind === 'pierce' || c.pierce)))
+    const piercing = !!(shock || (!slot && (p.gear.mortar || c.kind === 'pierce' || c.pierce || perkPierce)))
     if (piercing && this.field.key === 'gate') dmg -= 10
     return { damage: round1(Math.max(5, dmg)), combos, piercing, tags, upgrade: piece.upgrade }
   }
@@ -418,6 +439,9 @@ export class DuelV2 {
     p.firstZeroUsed = false
     p.firstEffectUsed = false
     p.firstCardUsed = false
+    p.cardsPlayed = 0
+    p.nextAtkBonus = 0
+    p.nextFireBonus = 0
     p.beastsPlayed = 0
     p.beastNames = []
 
@@ -1024,6 +1048,13 @@ export class DuelV2 {
     if (isAttack(c)) {
       const plan = this.attackPlan(piece, as, p, opt.slot && opt.slot !== 'shield' ? null : q, opt.slot)
       Object.assign(event, plan)
+      p.cardsPlayed = (p.cardsPlayed || 0) + 1
+      p.nextAtkBonus = 0
+      if ((plan.tags || []).some(t => t === '火' || t === '爆')) p.nextFireBonus = 0
+      if (c.perk === 'self10' && p.hp > 1) {
+        p.hp = round1(Math.max(1, p.hp - 10))
+        event.reactions.push('🩸 血祭 -10')
+      }
       p.attacks++
       this.engaged = true
       if (c.family === '生物' && (!opt.slot || opt.slot === 'shield')) {
@@ -1054,11 +1085,32 @@ export class DuelV2 {
     }
 
     if (c.slot) {
+      p.cardsPlayed = (p.cardsPlayed || 0) + 1
       const item = as && as !== piece.name ? { uid, name: as, original: piece.name, upgrade: piece.upgrade } : piece
       const prior = this.mechCount(p)
       event.result = this.equip(item, opt.slot)
       this.checkMech(p, prior, event)
-    } else switch (c.kind) {
+    } else {
+      p.cardsPlayed = (p.cardsPlayed || 0) + 1
+      switch (c.kind) {
+      case 'fortify': {
+        p.guard = round1(p.guard + (c.value || 0))
+        const notes = [`护盾 +${c.value}`]
+        if (c.perk === 'nextAtk20') { p.nextAtkBonus = (p.nextAtkBonus || 0) + 20; notes.push('下击 +20') }
+        if (c.perk === 'ap1') { p.ap += 1; notes.push('墨力 +1') }
+        if (c.perk === 'draw1' || c.perk === 'shadowAp') {
+          const more = this.drawFor(p, 1)
+          p.hand.push(...more)
+          event.drawn = more.length
+          notes.push(`摸 ${more.length} 牌`)
+        }
+        if (c.perk === 'shadowAp' && (p.hidden || (p.traps?.length || 0) > 0)) {
+          p.ap += 1
+          notes.push('潜行 +1 墨')
+        }
+        event.result = notes.join(' · ')
+        break
+      }
       case 'intercept':
         if (q.charging) {
           const stopped = q.charging.card
@@ -1075,6 +1127,11 @@ export class DuelV2 {
         else {
           q.cage += c.value
           event.result = '囚笼耐久 ' + q.cage + ' · 先打破才能攻击别人'
+          if (c.perk === 'vuln2') {
+            q.marks.vuln = 2
+            event.result += ' · 附加易伤'
+            event.reactions.push('💔 易伤')
+          }
         }
         break
       case 'sleep':
@@ -1122,6 +1179,12 @@ export class DuelV2 {
         event.realm = this.field.key
         if (powerOf(p) === 'free') { p.ap += 1; event.reactions.push('🌬️ 自由者+1墨力') }
         event.result = neutral ? '回到中立空间' : `${this.home().name} · ${this.realmInfo().law}`
+        if (c.perk === 'draw2') {
+          const more = this.drawFor(p, 2)
+          p.hand.push(...more)
+          event.drawn = more.length
+          event.result += ` · 摸 ${more.length} 牌`
+        }
         break
       }
       case 'full': case 'food': {
@@ -1138,6 +1201,11 @@ export class DuelV2 {
         p.hand.push(...more)
         event.drawn = more.length
         event.result = '额外摸了 ' + more.length + ' 张牌'
+        if (c.perk === 'mechAp' && this.mechCount(p) >= 2) { p.ap += 1; event.result += ' · 超频 +1 墨' }
+        if (c.perk === 'guard20') { p.guard = round1(p.guard + 20); event.result += ' · 护盾 +20' }
+        if (c.perk === 'guard10') { p.guard = round1(p.guard + 10); event.result += ' · 护盾 +10' }
+        if (c.perk === 'ap2') { p.ap += 2; event.result += ' · 墨力 +2' }
+        if (c.perk === 'fireUp') { p.nextFireBonus = (p.nextFireBonus || 0) + 30; event.result += ' · 下次火/爆 +30 伤' }
         break
       }
       case 'blank': {
@@ -1147,6 +1215,7 @@ export class DuelV2 {
         event.result = '星光流转 · 摸 1 牌并回复 1 墨力！'
         event.reactions.push('✨ 彗星奇效')
         break
+      }
       }
     }
     return this.finish(event)
@@ -1264,11 +1333,16 @@ export class DuelV2 {
         if (tags.includes('爆')) mark('fuse', '引信 · 接火 +30')
       }
 
-      // 轻巧小牌特效
+      // 轻巧小牌与英雄专属攻击特效
       if (c.perk === 'draw1') { p.hand.push(...this.drawFor(p, 1)); event.reactions.push('🔪 顺手摸1') }
       if (c.perk === 'vuln') { q.marks.vuln = 2; event.reactions.push('💔 易伤') }
       if (c.perk === 'bleed1') event.bleedTurns = 2
       if (c.perk === 'ap1' && shieldWasHit) { q.guard = round1(Math.max(0, q.guard - 10)) }
+      if (c.perk === 'bleedPop' && q.effects?.流血) { p.hand.push(...this.drawFor(p, 1)); event.reactions.push('🩸 撕裂摸1') }
+      if (c.perk === 'bleedHeal' && q.effects?.流血) { event.result += ' · 盛宴回血 +' + fmtNum(this.heal(p, 25)) }
+      if (c.perk === 'thiefDraw') { p.hand.push(...this.drawFor(p, 1)); event.reactions.push('🃏 顺手摸1') }
+      if (c.perk === 'guard15') { p.guard = round1(p.guard + 15); event.reactions.push('🛡️ 脉冲+15盾') }
+      if (c.perk === 'inferno') event.bleedTurns = Math.max(2, event.bleedTurns || 0)
 
       // 吸血（50% 平衡）与流血
       if (damage > 0 && powerOf(p) === 'drain') event.result += ' · 吸血 +' + fmtNum(this.heal(p, round1(damage * 0.5)))

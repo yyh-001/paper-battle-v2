@@ -1,5 +1,5 @@
 /* 纸上远征（Roguelike 爬塔 + 流派构筑 + 分支选路 + 红笔跨系改卡 + 首领战）管理器 */
-import { Records, Demo, Relics, RedPenUpgrades, BossConfigs, starterDeckFor } from './data.js'
+import { Records, Demo, Relics, RedPenUpgrades, BossConfigs, starterDeckFor, heroCardsFor } from './data.js'
 import { DuelV2, cardDef } from './engine.js'
 
 const EXP_STORAGE_KEY = 'paper-expedition.v2'
@@ -52,6 +52,7 @@ export class Expedition {
     this.status = 'relic_pick' // 'relic_pick' | 'map' | 'branch' | 'battle' | 'reward' | 'camp' | 'workshop' | 'event' | 'victory' | 'defeat'
     this.rewardCards = []
     this.rewardSynergy = []
+    this.rewardHeroCards = []
     this.rewardRelic = null
     this.campDone = false
     this.pendingUpgrades = 0
@@ -118,31 +119,46 @@ export class Expedition {
       .map(([tag, count]) => ({ tag, count }))
   }
 
-  // 战后 3 选 1：至少 2 张偏向当前牌库流派/连招，1 张全池高策略牌
+  // 战后 3 选 1：至少 1 张本英雄专属构筑卡 + 1 张偏向当前牌库流派/连招 + 1 张全池牌（绝不混入其他英雄专属卡）
   generateRewardCards() {
-    const pool = Object.values(Demo.cards).filter(c => c.kind !== 'blank')
+    const commonPool = Object.values(Demo.cards).filter(c => c.kind !== 'blank' && !c.hero)
+    const ownHeroPool = heroCardsFor(this.heroId)
     const topTags = this.deckArchetypes().slice(0, 2).map(x => x.tag)
     const wantedTags = new Set()
     for (const t of topTags) {
       for (const syn of SYNERGY_MAP[t] || [t]) wantedTags.add(syn)
     }
 
-    const synergyPool = wantedTags.size
-      ? pool.filter(c => (c.tags || []).some(t => wantedTags.has(t)))
-      : []
-
     const chosen = []
     const synergyNames = []
-    for (const c of pickRandom(synergyPool, 2)) {
+    const heroNames = []
+
+    // 1. 优先提供 1 张本英雄专属构筑卡（优先选牌库里还没有的那张）
+    const unownedHero = ownHeroPool.filter(c => !this.deck.some(d => d.name === c.name))
+    const heroPick = pickRandom(unownedHero.length ? unownedHero : ownHeroPool, 1)
+    for (const c of heroPick) {
+      chosen.push(c.name)
+      heroNames.push(c.name)
+      synergyNames.push(c.name)
+    }
+
+    // 2. 至少 1 张契合当前牌库流派的通用牌
+    const synergyPool = wantedTags.size
+      ? commonPool.filter(c => !chosen.includes(c.name) && (c.tags || []).some(t => wantedTags.has(t)))
+      : []
+    for (const c of pickRandom(synergyPool, 1)) {
       chosen.push(c.name)
       synergyNames.push(c.name)
     }
-    const restPool = pool.filter(c => !chosen.includes(c.name))
+
+    // 3. 补齐至 3 张（优先再给一张契合牌或高策略通用牌）
+    const restPool = commonPool.filter(c => !chosen.includes(c.name))
     for (const c of pickRandom(restPool, 3 - chosen.length)) {
       chosen.push(c.name)
     }
     this.rewardCards = chosen
     this.rewardSynergy = synergyNames
+    this.rewardHeroCards = heroNames
   }
 
   chooseBranch(choiceIdx) {
@@ -230,6 +246,7 @@ export class Expedition {
     }
     this.rewardCards = []
     this.rewardSynergy = []
+    this.rewardHeroCards = []
     this.stage++
     this.status = 'map'
     this.save()

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Realms } from '../src/data.js'
+import { Realms, Demo, Records, heroCardsFor } from '../src/data.js'
 import { DuelV2, cardDef } from '../src/engine.js'
 import { Expedition } from '../src/expedition.js'
 import { lessons, practice, statuses } from '../src/guide.js'
@@ -300,6 +300,50 @@ test('红笔跨系改卡可触发烈焰引爆与穿盾拆件，远征支持遗�
   assert.equal(exp.deck.length, startDeckLen - 1)
   assert.equal(exp.stage, 2)
   assert.equal(exp.status, 'map')
+})
+
+test('全部 13 位英雄各有 2 张专属构筑卡，实战与远征职业牌池隔离生效', () => {
+  const playable = Records.characters.filter(c => c.power)
+  assert.equal(playable.length, 13)
+  for (const r of playable) {
+    const cards = heroCardsFor(r.id)
+    assert.equal(cards.length, 2, `${r.name} 应有 2 张专属卡`)
+    const exp = new Expedition(r.id)
+    assert.ok(exp.deck.some(d => Demo.cards[d.name]?.hero === r.id), `${r.name} 起手应含专属卡`)
+    exp.generateRewardCards()
+    assert.ok(exp.rewardCards.some(name => Demo.cards[name]?.hero === r.id))
+    assert.ok(exp.rewardCards.every(name => !Demo.cards[name]?.hero || Demo.cards[name].hero === r.id))
+  }
+
+  // 公共对战牌堆不含专属卡
+  const duel = new DuelV2({ count: 2, ids: [13, 23], scene: 'stage' })
+  assert.ok(duel.pile.every(p => !Demo.cards[p.name]?.hero))
+
+  // 金刚神：不动明王 (+40盾 +下击20) → 金钟震荡 (10 + 40盾 + 20 = 70)
+  const g1 = battle('不动明王 金钟震荡', 'stage', [13, 23])
+  g1.current.ap = 6
+  const [fortify, slam] = g1.current.hand
+  g1.play(fortify.uid, null, 0, '')
+  assert.equal(g1.current.guard, 40)
+  const slamEv = g1.play(slam.uid, null, 1, '')
+  assert.equal(slamEv.damage, 70)
+
+  // 科学家：装备 2 件机械后打超频射线 (20 + 2×20 = 60)
+  const g2 = battle('机械臂 迫击炮筒 超频射线', 'stage', [5, 23])
+  g2.current.ap = 6
+  const [arm, mortar, ray] = g2.current.hand
+  g2.play(arm.uid, null, 0, '')
+  g2.play(mortar.uid, null, 0, '')
+  const rayEv = g2.play(ray.uid, null, 1, '')
+  assert.equal(rayEv.damage, 60)
+
+  // 屠夫：对流血目标打剔骨连劈触发额外 +20 与摸 1 牌
+  const g3 = battle('剔骨连劈', 'stage', [25, 23])
+  g3.players[1].effects['流血'] = 2
+  const beforeHand = g3.current.hand.length
+  const ev3 = g3.play(g3.current.hand[0].uid, null, 1, '')
+  assert.equal(ev3.damage, 60)
+  assert.equal(g3.current.hand.length, beforeHand)
 })
 
 test('燃纸公开牌名，每回合只消耗一张，回合交接后重置', () => {

@@ -566,10 +566,10 @@ function cardView(piece, group = 'hand') {
   const tags = (c.tags || []).filter(tag => tag !== '兽' || c.family === '生物')
   const tagsHtml = tags.slice(0,hint ? 1 : 2).map(t => `<span class="elem-dot" data-el="${t}">${labels[t] || t}</span>`).join('')
 
-  return `<button class="card ${color}${current ? ' chosen' : ''}${locked ? ' locked' : ''}${hint ? ' linked' : ''}" aria-pressed="${current}" data-act="${group}:${piece.uid}" data-tip="${c.name} · ${cost} 墨力｜${battleDetail(c)}。${combos.length ? '对' + roleOf(foe).name + '可触发' + hint + '。' : ''}${cardHint(c)}${locked ? ' ' + locked : ''}">
+  return `<button class="card ${color}${current ? ' chosen' : ''}${locked ? ' locked' : ''}${hint ? ' linked' : ''}" aria-pressed="${current}" data-act="${group}:${piece.uid}" data-tip="${c.name}${c.hero ? '（角色专属）' : ''} · ${cost} 墨力｜${battleDetail(c)}。${combos.length ? '对' + roleOf(foe).name + '可触发' + hint + '。' : ''}${cardHint(c)}${locked ? ' ' + locked : ''}">
     ${hint ? `<span class="linkTag">${hint}</span>` : ''}
     <span class="cost-badge ${costCls}" data-tip="出牌消耗 · ${cost} 墨力｜${inkHelp}">${cost}</span>
-    <span class="flag">${type}</span>
+    <span class="flag">${c.hero ? '专' : type}</span>
     ${upg ? `<span class="redpen-stamp">✒️${upg.tag}</span>` : ''}
     ${tagsHtml ? `<span class="elem-tags">${tagsHtml}</span>` : ''}
     <span class="cardName ${c.name.length > 4 ? 'long' : c.name.length === 4 ? 'four' : ''}">${c.name}</span>
@@ -928,10 +928,13 @@ function openExpeditionPanel() {
     const relicObj = expedition.rewardRelic ? Relics.find(r => r.id === expedition.rewardRelic) : null
     const relicHtml = relicObj ? `<div class="camp-box" style="margin-bottom:12px"><h3>🎁 精英掉落遗物：${relicObj.icon} ${relicObj.name}</h3><p style="min-height:0">${relicObj.desc}（领牌时自动收入囊中）</p></div>` : ''
     const synSet = new Set(expedition.rewardSynergy || [])
+    const heroSet = new Set(expedition.rewardHeroCards || [])
     const picks = expedition.rewardCards.map(name => {
       const c = Demo.cards[name]
       const tags = (c.tags || []).length ? ` [${c.tags.join('/')}]` : ''
-      const badge = synSet.has(name) ? '<span class="relic-pill" style="margin-bottom:4px;display:inline-block">✨ 契合构筑</span>' : ''
+      const badge = (c.hero || heroSet.has(name))
+        ? '<span class="relic-pill" style="margin-bottom:4px;display:inline-block;background:#8f1d14;color:#fff6e0;border-color:#f6c866">✦ 角色专属</span>'
+        : synSet.has(name) ? '<span class="relic-pill" style="margin-bottom:4px;display:inline-block">✨ 契合构筑</span>' : ''
       return `<button class="reward-card" data-act="expPick:${name}">
         <img src="${imageFor('art' + c.art)}" alt="${name}">
         ${badge}
